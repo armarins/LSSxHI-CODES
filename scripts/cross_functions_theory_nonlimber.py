@@ -133,6 +133,45 @@ def build_jl_table(ell, x_max, dx=0.02, include_rsd=False):
 
     
 def compute_delta_ell(ell, k_grid, chi_nodes, weighted_overd, weighted_rsd=None, jl_table=None):
+    """
+    Compute the non-Limber radial transfer function Delta_ell(k).
+    
+    Sum the weighted overdensity kernel against j_ell(k*chi), optionally
+    adding the weighted redshift-space distortion (RSD) contribution
+    against -j_ell''(k*chi).
+    
+    Parameters
+    ----------
+    ell       : int
+        Angular multipole.
+    k_grid    : numpy.ndarray, shape (nk,)
+        Increasing, floating-point wavenumber grid in inverse Mpc.
+    chi_nodes : numpy.ndarray, shape (nz,)
+        Increasing, positive comoving radial distances in Mpc.
+    weighted_overd : numpy.ndarray, shape (nz, nk)
+        Overdensity kernel multiplied by redshift quadrature weights
+        and sqrt(P(k, z)), as returned by ``make_tracer``.
+    weighted_rsd : numpy.ndarray, shape (nz, nk), optional
+        RSD kernel with the same quadrature and power-spectrum weighting.
+        Included only when ''jl_table'' also supplies -j_ell``.
+    jl_table     : tuple of numpy.ndarray, optional
+        Tuple ''(x_tab, jl_tab, neg_jldd_tab)'' containing tabulated
+        arguments, j_ell(x), and optionally -j_ell''(x). Values are
+        linearly interpolated at x = k*chi. If omitted, j_ell is
+        evaluated directly and the RSD contribution is skipped.
+    
+    Returns
+    -------
+    delta : numpy.ndarray, shape (nk,)
+        Transfer function on ``k_grid``. Entries outside the internally
+        selected, multipole-dependent k interval are set to zero.
+    
+    Notes
+    -----
+    Primes denote derivatives with respect to x = k*chi. Input weights
+    must already include all quadrature factors; this function only
+    sums over radial nodes.
+    """    
     delta   = np.zeros_like(k_grid)
     chi_min = chi_nodes[0]
     chi_max = chi_nodes[-1]
@@ -157,7 +196,146 @@ def compute_delta_ell(ell, k_grid, chi_nodes, weighted_overd, weighted_rsd=None,
         delta[mask] += np.sum(weighted_rsd[:,mask]*neg_jldd, axis=0)    
     return delta
 
+
+def make_tracer(z_nodes, wz, W_overd, W_rsd, camb_results, pk_interp, k_grid):
+    """
+    Prepare radial nodes and weighted kernels for a tracer.
+    
+    Multiply each kernel by its redshift quadrature weight and sqrt(P(k, z))
+    for use in ''compute_delta_ell''.
+    
+    Parameters
+    ----------
+    z_nodes : numpy.ndarray, shape (nz,)
+        Redshift quadrature nodes.
+    wz      : numpy.ndarray, shape (nz,)
+        Redshift quadrature weights.
+    W_overd : numpy.ndarray, shape (nz,)
+        Overdensity kernel evaluated at ''z_nodes''.
+    W_rsd   : numpy.ndarray, shape (nz,), or None
+        Redshift-space distortion kernel evaluated at ''z_nodes''.
+        If None, no weighted RSD kernel is computed.
+    camb_results : camb.results.CAMBdata
+        CAMB results providing comoving radial distances in Mpc.
+    pk_interp    : object
+        Matter power-spectrum interpolator exposing
+        ``P(z_nodes, k_grid, grid=True)``, with wavenumber and power-spectrum
+        units consistent with distances in Mpc.
+    k_grid  : numpy.ndarray, shape (nk,)
+        Wavenumber grid in inverse Mpc.
+    
+    Returns
+    -------
+    chi : numpy.ndarray, shape (nz,)
+        Comoving radial distances at ''z_nodes'', in Mpc.
+    wo : numpy.ndarray, shape (nz, nk)
+        Weighted overdensity kernel, ''wz*W_overd*sqrt(P(k, z))''.
+    wr : numpy.ndarray, shape (nz, nk), or None
+        Weighted RSD kernel, ''wz*W_rsd*sqrt(P(k, z))'', or None
+        when ''W_rsd'' is None.
+    
+    Notes
+    -----
+    Negative interpolated power-spectrum values are clipped to zero
+    before taking the square root.
+    """    
+    chi    = camb_results.comoving_radial_distance(z_nodes)
+    sqrtPk = np.sqrt( np.maximum( pk_interp.P(z_nodes,k_grid,grid=True), 0.0) )
+    wo     = (wz*W_overd)[:,None]*sqrtPk
+    wr     = (wz*W_rsd  )[:,None]*sqrtPk if W_rsd is not None else None
+    return (chi, wo, wr)    
+
+
+def build_count_bin(ibin, base_params, camb_params, camb_results, f2name):
+    '''
+    Dictionary that receives the Galaxy Density parameters, generates the Galaxy Density Kernel,
+    Identifies the relevant z-region and returns the general info:
+    Return:
+        ibin: galaxy density bin used to calculate the kernel
+        W: galaxy density kernel
+        p: dictionary used to generate W. Contains the Galaxy tracer information
+        zs: interval with relevant Kernel info
+    '''
+    import cross_functions_theory_4forecast as c4ft 
+    p = dcopy(base_params); p['bin_to_use'] = ibin
+    W = c4ft.kernel_galaxy_clustering_i_vec(camb_params         = camb_params, 
+                                            camb_results        = camb_results, 
+                                            growth_rate_f       = None, 
+                                            Np                  = 30000, 
+                                            pars                = p,
+                                            ibin                = p['bin_to_use'   ],
+                                            bias_model          = p['bias_model'   ], 
+                                            bias_value          = p['bias_value'   ],
+                                            include_rsd         = False, 
+                                            path_to_bias_file   = p['path_to_bias_file'],
+                                            get_interp_function = 1,
+                                            get_dict_format     = False,      
+                                            verbose             = False)
+    zs = find_active_z_support(W, p['z_min'], p['z_max'])
+    header =  "[1] l, [>2] {f1}-{f1} Cl [multipoles, redshift/frequency bin] --survey: {s} | --dataset: {d} | bin: {b}".format(
+        f1=f2name,s =p['survey'].upper(), d =p['dataset'].upper(),b =p['bin_to_use']) 
+    return {'ibin': ibin, 'W': W, 'params': p, 'z_support': zs, 'header': header}
+
+    
+def cl_block(k, DA, DB, int_type='s'):
+    """
+    Compute angular power spectra for all pairs of two tracer sets.
+    
+    Evaluate Cl[a, b] = (2/pi)*integral dk k**2 DA[a,k]DB[b,k]
+    using Simpson's rule along the wavenumber axis.
+    
+    Parameters
+    ----------
+    k : numpy.ndarray, shape (nk,)
+        Increasing wavenumber grid in inverse Mpc.
+    DA : numpy.ndarray, shape (nA, nk)
+        Radial transfer functions for the first tracer set at a fixed
+        angular multipole.
+    DB : numpy.ndarray, shape (nB, nk)
+        Radial transfer functions for the second tracer set at the same
+        multipole, evaluated on the same wavenumber grid.
+    int_type : str, optional
+        Currently unused. Integration always uses Simpson's rule.
+    
+    Returns
+    -------
+    out : numpy.ndarray, shape (nA, nB)
+        Angular power spectra for every pair of tracers, with rows
+        corresponding to ``DA`` and columns to ``DB``.
+    """
+    from scipy.integrate import simpson
+    k2  = k**2
+    out = np.empty((DA.shape[0], DB.shape[0]))
+    for a in range(DA.shape[0]):
+        out[a] = (2/np.pi)*simpson(k2[None,:]*DA[a][None,:]*DB, x=k, axis=-1)
+    return out
+    
 def cl_from_deltas(k_grid,deltaA, deltaB, int_type='s'):
+    """
+    Compute an angular power spectrum from two radial transfer functions.
+    
+    Evaluate Cl = (2/pi)*integral dk k**2 Delta_A(k)Delta_B(k)
+    over the supplied wavenumber grid.
+    
+    Parameters
+    ----------
+    k_grid : numpy.ndarray, shape (nk,)
+        Increasing wavenumber grid in inverse Mpc.
+    deltaA, deltaB : numpy.ndarray, shape (nk,)
+        Radial transfer functions for the two tracers at the same multipole,
+        evaluated on ``k_grid``.
+    int_type : str, optional
+        Integration method, case-insensitive. Use 'simpson', 'simp', or 's'
+        for Simpson's rule, or 'trapezoid', 'trapz', 'trap', or 't' for the
+        trapezoidal rule. 
+        Default is 's'.
+    
+    Returns
+    -------
+    cl : float or None
+        Angular power spectrum at the multipole represented by the input
+        transfer functions. Returns None if ``int_type`` is unrecognized.
+    """    
     integrand = (k_grid**2)*deltaA*deltaB    
     if int_type.lower() in ['simpson', 'simp','s']:
         from scipy.integrate import simpson

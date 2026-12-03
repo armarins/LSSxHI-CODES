@@ -5,9 +5,15 @@ import astropy.io.fits as fits
 from copy import deepcopy as dcopy
 #HImap-r0023-f1z15.fits
 
+def parse_bins(s, nbins):
+    s = str(s).strip().lower()
+    if s == 'all':
+        return list(range(nbins))
+    return [int(x) for x in s.replace(' ', '').split(',') if x]
+
 # Helper function to correctly parse boolean strings from the command line
 def str2bool(v):
-    """Converts string representations of booleans to actual boolean values."""
+    """Converts string representations of booleans to actual boolean values."""    
     if isinstance(v, bool):
         return v
     if v.lower() in ('yes', 'true', 't', 'y', '1'):
@@ -15,8 +21,9 @@ def str2bool(v):
     elif v.lower() in ('no', 'false', 'f', 'n', '0'):
         return False
     else:
+        import argparse        
         raise argparse.ArgumentTypeError('Boolean value expected.')
-
+    
 def nu_bins_vector(numin_=None, numax_=None, nbands_=None):
     nu_HI   = 1420.405751768 #MHz
     nustep_ = (numax_-numin_)/nbands_

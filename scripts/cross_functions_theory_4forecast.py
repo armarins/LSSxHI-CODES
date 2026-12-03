@@ -501,7 +501,7 @@ def get_chi_theory(zv, params_camb, params_aps, kind_integ='simpson', quad_limit
     comov_dist = params_camb["comovel_dist_z"]
     
     if kind_integ.lower() in ['quad', 'accurated', 'accuracy']:
-        W_f1 = c4ft.kernel_hi_vec(
+        W_f1 = kernel_hi_vec(
                 #zout=zv, 
                 camb_params=params_camb["camb_params"], 
                 camb_results=params_camb["camb_results"],
@@ -530,7 +530,7 @@ def get_chi_theory(zv, params_camb, params_aps, kind_integ='simpson', quad_limit
         zv = np.linspace( zv.min(), zv.max(), 501 )
         dz = np.diff(zv)[0]
         zv = np.linspace( zv.min()+2*dz, zv.max()-2*dz, 501 )
-        W_f1 = c4ft.kernel_hi_vec(
+        W_f1 = kernel_hi_vec(
                 camb_params=params_camb["camb_params"], 
                 camb_results=params_camb["camb_results"],
                 zout=zv,

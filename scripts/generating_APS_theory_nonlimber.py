@@ -13,19 +13,20 @@ import json
 import argparse
 import warnings
 warnings.filterwarnings("ignore")	
-#####################################################################################################
-#####################################################################################################
-
-#####################################################################################################
+###########################################################################################
+###########################################################################################
+# TO-DO:
+#- remove selection for field 1
+###########################################################################################
 # Check the python version and import configparser
-#####################################################################################################
+###########################################################################################
 if sys.version_info[0]==2:
 	import ConfigParser
 	config = ConfigParser.RawConfigParser()
 elif sys.version_info[0]==3:
 	import configparser
 	config = configparser.ConfigParser()
-#####################################################################################################
+###########################################################################################
 ###################################################################
 # This part is for extracting information from parameters.ini file
 ###################################################################
@@ -85,9 +86,11 @@ field_1             = config.get(        "APS","field_1"            )
 field_2             = config.get(        "APS","field_2"            )
 l_min               = config.getint(     "APS","l_min"              )
 l_max               = config.getint(     "APS","l_max"              )
-generate_cl_field_1 = config.getboolean( "APS","generate_cl_field_1")
-generate_cl_field_2 = config.getboolean( "APS","generate_cl_field_2")
-generate_cl_cross   = config.getboolean( "APS","generate_cl_cross"  )
+generate_cl_f1      = config.getboolean( "APS","generate_cl_f1"     )
+generate_cl_f2      = config.getboolean( "APS","generate_cl_f2"     )
+generate_cl_f1f2    = config.getboolean( "APS","generate_cl_f1f2"   )
+generate_cl_f1f1    = config.getboolean( "APS","generate_cl_f1f1"   )
+generate_cl_f2f2    = config.getboolean( "APS","generate_cl_f2f2"   )
 pathout             = config.get(        "APS","pathout"            )
 prefix              = config.get(        "APS","prefix"             )
 suffix              = config.get(        "APS","suffix"             )
@@ -109,13 +112,10 @@ F_value                   = config.getfloat(   "SHEAR","F_value"                
 path_to_F_file            = config.get(        "SHEAR","path_to_F_file"           )
 beta_IA                   = config.getfloat(   "SHEAR","beta_IA"                  )
 eta_IA                    = config.getfloat(   "SHEAR","eta_IA"                   )
-#z_shear_min     = config.getfloat(   "SHEAR","z_shear_min" )
-#z_shear_max     = config.getfloat(   "SHEAR","z_shear_max" )
 #Changing the yaml file
 #None values will not change the standard value
 nbins_shear               = config.getint(     "SHEAR","nbins_shear"              )
 sigmaz_shear              = config.getfloat(   "SHEAR","sigmaz_shear"             )
-#zbins_edges_shear         = config.get(        "SHEAR","zbins_edges_shear"        )
 
 ############
 #COUNT-survey
@@ -129,7 +129,7 @@ path_to_bias_file         = config.get(        "COUNT","path_to_bias_file"      
 binning_count             = config.getboolean( "COUNT","binning_count"            )
 parameters_count_set      = config.get(        "COUNT","parameters_count_set"     )
 photometric_count_lkl     = config.get(        "COUNT","photometric_count_lkl"    )
-bin_to_use_count          = config.getint(     "COUNT","bin_to_use_count"         )
+bin_to_use_count          = config.get(        "COUNT","bin_to_use_count"         )
 include_rsd_Gal           = config.getboolean( "COUNT","include_rsd_Gal"          )
 include_mb_Gal            = config.getboolean( "COUNT","include_mb_Gal"           )
 mu_rsd                    = config.getfloat(   "COUNT","mu_rsd"                   )
@@ -165,7 +165,7 @@ include_rsd_HI = config.getboolean('21cm','include_rsd_HI')
 parser = argparse.ArgumentParser(description='Modify by the command terminal parameters in {} file'.format(INI))
 
 #General
-parser.add_argument('--verbose'   , action = 'store', dest = 'verbose'  , default = verbose  , help = '')
+parser.add_argument('--verbose'   , action = 'store', dest = 'verbose'  , default = verbose  , help = '',type=hdata.str2bool)
 parser.add_argument('--threshold' , action = 'store', dest = 'threshold', default = threshold, help = '')
 #parser.add_argument('--sphBessel' , action = 'store', dest = 'sphBessel', default = sphBessel, help = '')
 
@@ -207,9 +207,11 @@ parser.add_argument('--field_1' , action = 'store', dest = 'field_1' , default =
 parser.add_argument('--field_2' , action = 'store', dest = 'field_2' , default = field_2 , help = '')
 parser.add_argument('--l_min'   , action = 'store', dest = 'l_min'   , default = l_min   , help = '')
 parser.add_argument('--l_max'   , action = 'store', dest = 'l_max'   , default = l_max   , help = '')
-parser.add_argument('--generate_cl_field_1', action = 'store', dest = 'generate_cl_field_1', default = generate_cl_field_1, help = '')
-parser.add_argument('--generate_cl_field_2', action = 'store', dest = 'generate_cl_field_2', default = generate_cl_field_2, help = '')
-parser.add_argument('--generate_cl_cross'  , action = 'store', dest = 'generate_cl_cross'  , default = generate_cl_cross  , help = '')
+parser.add_argument('--generate_cl_f1'   , action = 'store', dest = 'generate_cl_f1'   , default = generate_cl_f1   , help = '', type=hdata.str2bool)
+parser.add_argument('--generate_cl_f2'   , action = 'store', dest = 'generate_cl_f2'   , default = generate_cl_f2   , help = '', type=hdata.str2bool)
+parser.add_argument('--generate_cl_f1f2' , action = 'store', dest = 'generate_cl_f1f2' , default = generate_cl_f1f2 , help = '', type=hdata.str2bool)
+parser.add_argument('--generate_cl_f1f1' , action = 'store', dest = 'generate_cl_f1f1' , default = generate_cl_f1f1 , help = '', type=hdata.str2bool)
+parser.add_argument('--generate_cl_f2f2' , action = 'store', dest = 'generate_cl_f2f2' , default = generate_cl_f2f2 , help = '', type=hdata.str2bool)
 parser.add_argument('--pathout', action = 'store', dest = 'pathout', default = pathout, help = '')
 parser.add_argument('--prefix' , action = 'store', dest = 'prefix' , default = prefix , help = '')
 parser.add_argument('--suffix' , action = 'store', dest = 'suffix' , default = suffix , help = '')
@@ -323,16 +325,18 @@ save_Pk_at_z            = np.asarray(arguments.save_Pk_at_z)
 #path_to_comovel_dist_z  = str(arguments.path_to_comovel_dist_z)
 
 #APS
-field_1             = str(arguments.field_1)
-field_2             = str(arguments.field_2)
-l_min               = float(arguments.l_min)
-l_max               = float(arguments.l_max)
-generate_cl_field_1 = bool(arguments.generate_cl_field_1)
-generate_cl_field_2 = bool(arguments.generate_cl_field_2)
-generate_cl_cross   = bool(arguments.generate_cl_cross)
-pathout             = str(arguments.pathout)
-prefix              = str(arguments.prefix)
-suffix              = str(arguments.suffix)
+field_1          = str(arguments.field_1)
+field_2          = str(arguments.field_2)
+l_min            = float(arguments.l_min)
+l_max            = float(arguments.l_max)
+generate_cl_f1   = bool(arguments.generate_cl_f1)
+generate_cl_f2   = bool(arguments.generate_cl_f2)
+generate_cl_f1f2 = bool(arguments.generate_cl_f1f2)
+generate_cl_f1f1 = bool(arguments.generate_cl_f1f1)
+generate_cl_f2f2 = bool(arguments.generate_cl_f2f2)
+pathout          = str(arguments.pathout)
+prefix           = str(arguments.prefix)
+suffix           = str(arguments.suffix)
 
 #nonLIMBER
 l_limber_switch = int(arguments.l_limber_switch)
@@ -363,7 +367,7 @@ beta_IA                   = float(arguments.beta_IA)
 eta_IA                    = float(arguments.eta_IA)
 #z_shear_min     = float(arguments.z_shear_min)
 #z_shear_max     = float(arguments.z_shear_max)
-nbins_shear               = int(arguments.nbins_shear)
+nbins_shear               = int(  arguments.nbins_shear )
 sigmaz_shear              = float(arguments.sigmaz_shear)
 #zbins_edges_shear
 
@@ -378,7 +382,7 @@ path_to_bias_file         = str(arguments.path_to_bias_file)
 binning_count             = bool(arguments.binning_count)
 parameters_count_set      = str(arguments.parameters_count_set)
 photometric_count_lkl     = str(arguments.photometric_count_lkl)
-bin_to_use_count          = int(arguments.bin_to_use_count)
+bin_to_use_count          = str(arguments.bin_to_use_count)
 include_rsd_Gal           = bool(arguments.include_rsd_Gal)
 include_mb_Gal            = bool(arguments.include_mb_Gal)
 mu_rsd                    = float(arguments.mu_rsd)
@@ -490,9 +494,11 @@ params_APS    = {'field_1'            : field_1,
                  'field_2'            : field_2, 
                  'l_min'              : l_min, 
                  'l_max'              : l_max, 
-                 'generate_cl_field_1': generate_cl_field_1, 
-                 'generate_cl_field_2': generate_cl_field_2, 
-                 'generate_cl_cross'  : generate_cl_cross, 
+                 'generate_cl_f1'     : generate_cl_f1, 
+                 'generate_cl_f2'     : generate_cl_f2, 
+                 'generate_cl_f1f2'   : generate_cl_f1f2, 
+                 'generate_cl_f1f1'   : generate_cl_f1f1, 
+                 'generate_cl_f2f2'   : generate_cl_f2f2,                  
                  'pathout'            : pathout, 
                  'prefix'             : prefix,
                  'suffix'             : suffix,
@@ -534,11 +540,12 @@ params_hi_survey    = {'field':'hi',
 
 params_APS['l'] = np.arange(params_APS['l_min'], params_APS['l_max']+1, 1)	
 #binning=True
+
 ########################################################################################################################################
 del verbose, threshold, #sphBessel
 del H0, ombh2, omch2, As, mnu, w0, wa, DE_model, ns, kmax, minkh, maxkh, npoints, Pk_nonlinear, halofit_version, save_Pk, save_Pk_at_z
 del accuracyBoost, lsampleBoost, laccuracyBoost
-del field_1, field_2, l_min, l_max, generate_cl_field_1, generate_cl_field_2, generate_cl_cross, pathout, prefix, suffix, 
+del field_1, field_2, l_min, l_max, generate_cl_f1, generate_cl_f2, generate_cl_f1f2,generate_cl_f1f1, generate_cl_f2f2, pathout, prefix, suffix, 
 del path_to_shear_params_file, survey_shear, dataset_shear, binning_shear, parameters_shear_set, photometric_shear_lkl, bin_to_use_shear, 
 del include_ia, L_model, L_value, path_to_L_file, F_model, F_value, path_to_F_file, beta_IA, eta_IA, # nbins_shear,sigmaz_shear
 del path_to_count_params_file, survey_count, dataset_count, binning_count, bias_model, bias_value, path_to_bias_file, parameters_count_set, 
@@ -558,9 +565,7 @@ pars = camb.set_params(halofit_version=params['halofit_version'],
                        w=params['w0'], wa=params['wa'], 
                        dark_energy_model=params['DE_model'],
                        H0=params['H0'], ombh2=params['ombh2'], 
-                       omch2=params['omch2'], mnu=params['mnu'],
-                       #WantCls=0,
-                       #k_per_logint=0,                       
+                       omch2=params['omch2'], mnu=params['mnu'],                 
                       )#, HMCode_A_baryon=3.13, HMCode_eta_baryon=0.603, HMCode_logT_AGN=7.8)    
 
 pars.set_accuracy(AccuracyBoost=params['accuracyBoost'], lSampleBoost=params['lsampleBoost'], lAccuracyBoost=params['laccuracyBoost'])
@@ -606,115 +611,12 @@ if params_APS['field_1'].lower() == 'hi':
     if params_general['verbose']: print('Field 1: HI')
     del params_hi_survey
     #
-elif params_APS['field_1'].lower() in ['cmbwl', 'wlcmb', 'convergence', 'cmb', 'kcmb', 'cmbk']:    
-    params_APS['field_1_params'] = dcopy(params_cmbwl_survey)    
-    params_APS['field_1_params']['z_min'] = 0
-    params_APS['field_1_params']['z_max'] = cxft.chi_vec(results)['z_star']
-    W_f1_func  = cxft.kernel_cmb_interp(camb_params=pars, camb_results=results)
-    params_APS['field_1_params']['header'] = "[1] l, [2] {f1}-{f1} Cl [multipoles, redshift/frequency bin] --survey: CMB".format(f1=params_APS['field_1'].upper())
-    if params_general['verbose']: print('Field 1: CMB WL')    
-    del params_cmbwl_survey
-    #
-elif params_APS['field_1'].lower() in ['lensing','lens', 'shear']:       
-    params_APS['field_1_params'] = dcopy(params_shear_survey)  
-    params_APS['field_1_params'].update(cxft.load_survey_parameters(survey_name = params_APS['field_1_params']['survey'], 
-                                        data_release= params_APS['field_1_params']['dataset'],
-                                        type_field='lensing',
-                                        path_file=params_APS['field_1_params']['path_to_params_file'])
-                                       )    
-    if type(None)!=type(nbins_shear):
-        params_APS['field_1_params']['nbins']=dcopy(nbins_shear)  
-    if type(None)!=type(sigmaz_shear):
-        if 'LSST' in params_APS['field_1_params']['survey'].upper():
-            params_APS['field_1_params']['sigma_z']=dcopy(sigmaz_shear)
-        elif 'EUCLID' in params_APS['field_1_params']['survey'].upper():
-            params_APS['field_1_params']['sigma_b']=dcopy(sigmaz_shear)
-            params_APS['field_1_params']['sigma_0']=dcopy(sigmaz_shear)
-        else:
-            pass             
-    W_f1_i = cxft.kernel_galaxy_lensing_i_dict(ibin=params_APS['field_1_params']['bin_to_use'],
-                                              camb_params=pars, camb_results=results, binning=params_shear_survey['binning'], 
-                                              pars=params_APS['field_1_params'], verbose=0)
-    W_f1_func = lambda x: W_f1_func['W_interp'](x) #if (x>=params_APS['field_1_params']['z_min'])*(x<=params_APS['field_1_params']['z_max']) else 0    
-    params_APS['field_1_params']['header'] = "[1] l, [>2] {f1}-{f1} Cl [multipoles, redshift/frequency bin] --survey: {s} | --dataset: {d} | bin: {b}".format(f1=params_APS['field_1'].upper(),
-                                                                                                                                                               s=params_APS['field_1_params']['survey'].upper(), 
-                                                                                                                                                               d=params_APS['field_1_params']['dataset'].upper(),
-                                                                                                                                                               b=params_APS['field_1_params']['bin_to_use']
-                                                                                                                                                               )    
-    if params_general['verbose']: print('Field 1: SHEAR')        
-    del params_shear_survey
-
-elif params_APS['field_1'].lower() in ['galaxy', 'density', 'dens', 'source', 'overdensity', 'count', 'counting']:           
-    params_APS['field_1_params'] = dcopy(params_count_survey)  
-    params_APS['field_1_params'].update(cxft.load_survey_parameters(survey_name = params_APS['field_1_params']['survey'], 
-                                            data_release= params_APS['field_1_params']['dataset'], 
-                                            type_field='density',
-                                            path_file=params_APS['field_1_params']['path_to_params_file'])
-                                       )       
-    
-    #print(params_APS['field_1_params']['include_mb' ])
-    #print(params_APS['field_1_params']['include_rsd'])
-    if type(None)!=type(nbins_count):
-        params_APS['field_1_params']['nbins']=dcopy(nbins_count) 
-    if type(None)!=type(sigmaz_count):
-        if 'LSST' in params_APS['field_1_params']['survey'].upper():
-            params_APS['field_1_params']['sigma_z']=dcopy(sigmaz_count)
-        elif 'EUCLID' in params_APS['field_1_params']['survey'].upper():
-            params_APS['field_1_params']['sigma_b']=dcopy(sigmaz_count)
-            params_APS['field_1_params']['sigma_0']=dcopy(sigmaz_count)
-        else:
-            pass        
-    W_f1_i = cxft.kernel_galaxy_clustering_i_dict(camb_params=pars, camb_results=results, pars=params_APS['field_1_params'],
-                                                  ibin = params_APS['field_1_params']['bin_to_use'],
-                                                  include_rsd=params_APS['field_1_params']['include_rsd_Gal'], 
-                                                  include_mb = params_APS['field_1_params']['include_mb_Gal'] , growth_rate_f=None, 
-                                                  bias_model = params_APS['field_1_params']['bias_model'], 
-                                                  bias_value = params_APS['field_1_params']['bias_value'],
-                                                  path_to_bias_file=params_APS['field_1_params']['path_to_bias_file'],
-                                                  mb_model   = params_APS['field_1_params']['slope_s_model'], 
-                                                  mb_alpha_value = params_APS['field_1_params']['slope_s_value'], 
-                                                  path_to_mb_file=params_APS['field_1_params']['path_to_slope_s_file'], 
-                                                  mu_rsd=params_APS['field_1_params']['mu_rsd'], Np=500)        
-    W_f1_func = lambda x: W_f1_i['W_interp'](x) #if (x>=params_APS['field_1_params']['z_min'])*(x<=params_APS['field_1_params']['z_max']) else 0    
-    params_APS['field_1_params']['header'] = "[1] l, [>2] {f1}-{f1} Cl [multipoles, redshift/frequency bin] --survey: {s} | --dataset: {d} | bin: {b}".format(f1=params_APS['field_1'].upper(),
-                                                                                                                                                               s=params_APS['field_1_params']['survey'].upper(), 
-                                                                                                                                                               d=params_APS['field_1_params']['dataset'].upper(),
-                                                                                                                                                               b=params_APS['field_1_params']['bin_to_use']
-                                                                                                                                                               )    
-    
-    if params_general['verbose']: print('Field 1: COUNT')
-    del params_count_survey
 else:
-    raise NameError('No Field named {}'.format( params_APS['field_1']))
-####FIELD2    
-if params_APS['field_2'].lower() == 'hi':
-    params_APS['field_2_params'] = dcopy(params_hi_survey)
-    params_APS['field_2_params'].update(hdata.nu_bins_vector(numin_ =params_APS['field_2_params']['freq_min'], 
-                                        numax_ =params_APS['field_2_params']['freq_max'], 
-                                        nbands_=params_APS['field_2_params']['nchannels'])
-                                       )
-    params_APS['field_2_params']['z'] = dcopy(np.flip(params_APS['field_2_params']['z']))    
-    #W_f2_func  = lambda x: cxft.kernel_hi(camb_params=pars, camb_results=results, 
-    #                                 z=x, zrange=params_APS['field_2_params']['z'], 
-    #                                 config_dict=params_APS['field_2_params'] , replace_inf2nan=True)    
-    W_f2_func = c4ft.kernel_hi_vec(
-                #zout=zv, 
-                camb_params=pars, 
-                camb_results=results,
-                zrange=params_APS['field_2_params']['z'], 
-                replace_inf2nan=True, 
-                use_input=False,
-                config_dict=params_APS["field_2_params"], 
-                params_interp=None, 
-                get_interp_function=1
-            ) 
+    raise NameError('field_1 must be hi, got {}'.format(params_APS['field_1'].lower()))
     
-    params_APS['field_2_params']['header'] = "[1] l, [>2] {}-{} Cl [multipoles, redshift/frequency bins]".format(params_APS['field_2'].upper(), params_APS['field_2'].upper())    
-    del params_APS['field_2_params']['min'], params_APS['field_2_params']['max']    
-    if params_general['verbose']: print('Field 2: HI')    
-    del params_hi_survey
-    #
-elif params_APS['field_2'].lower() in ['cmbwl', 'wlcmb', 'convergence', 'cmb', 'kcmb', 'cmbk']:    
+####FIELD2    
+gal_bins = [] #initialize it        
+if  params_APS['field_2'].lower() in ['cmbwl', 'wlcmb', 'convergence', 'cmb', 'kcmb', 'cmbk']:    
     params_APS['field_2_params'] = dcopy(params_cmbwl_survey)    
     params_APS['field_2_params']['z_min'] = 0
     params_APS['field_2_params']['z_max'] = cxft.chi_vec(results)['z_star']    
@@ -764,7 +666,7 @@ elif params_APS['field_2'].lower() in ['galaxy', 'density', 'dens', 'source', 'o
                                                                     data_release = params_APS['field_2_params']['dataset'], 
                                                                     type_field   = 'density',
                                                                     path_file    = params_APS['field_2_params']['path_to_params_file'])
-                                       )       
+                                       )      
     if type(None)!=type(nbins_count):
         params_APS['field_2_params']['nbins']=dcopy(nbins_count)
     if type(None)!=type(sigmaz_count):
@@ -775,43 +677,38 @@ elif params_APS['field_2'].lower() in ['galaxy', 'density', 'dens', 'source', 'o
             params_APS['field_2_params']['sigma_0']=dcopy(sigmaz_count)
         else:
             pass 
-
-    W_f2_func = c4ft.kernel_galaxy_clustering_i_vec(camb_params         = pars, 
-                                                    camb_results        = results, 
-                                                    growth_rate_f       = None, 
-                                                    #zout                = zv,
-                                                    Np                  = 30000, 
-                                                    pars                = params_APS['field_2_params'],
-                                                    ibin                = params_APS['field_2_params']['bin_to_use'   ],
-                                                    #include_mb          = params_APS['field_2_params']['include_mb_Gal'   ], 
-                                                    bias_model          = params_APS['field_2_params']['bias_model'   ], 
-                                                    bias_value          = params_APS['field_2_params']['bias_value'   ],
-                                                    #mb_model            = params_APS['field_2_params']['slope_s_model'], 
-                                                    #mb_alpha_value      = params_APS['field_2_params']['slope_s_value'], 
-                                                    #path_to_mb_file     = params_APS['field_2_params']['path_to_slope_s_file'], 
-                                                    include_rsd         = False, #<--- dont use this rsd. it will be included later
-                                                    #mu_rsd              = params_APS['field_2_params']['mu_rsd'       ], #<--deprecated
-                                                    path_to_bias_file   = params_APS['field_2_params']['path_to_bias_file'],
-                                                    get_interp_function = 1,
-                                                    get_dict_format     = False,      
-                                                    verbose             = False)
+    f2name     = params_APS['field_2'].upper()           
+    nbins      = params_APS['field_2_params']['nbins']
+    bins_count = hdata.parse_bins(params_APS['field_2_params']['bin_to_use'], nbins)
+    if not bins_count or any(b < 0 or b >= nbins for b in bins_count):
+        raise ValueError('bin_to_use_count {} outside [0, {})'.format(bins_count, nbins))
+    params_APS['field_2_params']['bins_to_use'] = bins_count
+    params_APS['field_2_params']['bin_to_use']  = bins_count[0]   # temp, until Step 4
+    gal_bins  = [cnlb.build_count_bin(b, params_APS['field_2_params'], pars, results, f2name) for b in bins_count]
+    nbgal = len(gal_bins)
+    W_f2_func = gal_bins[0]['W'] #temp, until step4
          
-    params_APS['field_2_params']['header'] = "[1] l, [>2] {f1}-{f1} Cl [multipoles, redshift/frequency bin] --survey: {s} | --dataset: {d} | bin: {b}".format(f1=params_APS['field_2'].upper(),
-                                                                                                                                                               s=params_APS['field_2_params']['survey'].upper(), 
-                                                                                                                                                               d=params_APS['field_2_params']['dataset'].upper(),
-                                                                                                                                                               b=params_APS['field_2_params']['bin_to_use']
-                                                                                                                                                               ) 
-    #params_APS['field_2_params']['quad_bound']=None#[0.1,100]
-    #params_APS['field_2_params']['np_ini']=500        
+    params_APS['field_2_params']['header'] = ("[1] l, [>2] {f1}-{f1} Cl [multipoles, redshift/frequency bin] "
+                                              "--survey: {s} | --dataset: {d} | bin: {b}").format(f1=params_APS['field_2'].upper(),
+                                                                                                  s=params_APS['field_2_params']['survey'].upper(),
+                                                                                                  d=params_APS['field_2_params']['dataset'].upper(),
+                                                                                                  b=params_APS['field_2_params']['bin_to_use']
+                                                                                                  ) 
+    
     if params_general['verbose']: print('Field 2: COUNT')
     del params_count_survey
 else:
     raise NameError('No Field named {}'.format( params_APS['field_2']))   
-try:    
-    params_APS['prefix']=params_APS['prefix'].format(b=params_APS['field_2_params']['bin_to_use'   ])    
-except:
-    pass
+
+params_APS['prefix_raw'] = params_APS['prefix']
+params_APS['prefix']     = params_APS['prefix'].replace('{b}', 'all') if params_APS['prefix'] else None
+if len(gal_bins)>1 and (params_APS['prefix_raw'] is None or '{b}' not in params_APS['prefix_raw']):
+    params_APS['prefix_raw'] = (params_APS['prefix_raw'] + '_' if params_APS['prefix_raw'] else '') + 'bin{b}'
+    if params_general['verbose']:
+        print('prefix has no {b}; using', params_APS['prefix_raw'])
 #####################################################################################################
+# nonLIMBER: [lmin,lswitch]
+#    LIMBER: [lswitch+1,lmax]
 ells = np.asarray(params_APS['l'], dtype=int)
 if l_limber_switch<0:
     mask_nl = np.ones(ells.size, dtype=bool)#all accepts
@@ -820,27 +717,34 @@ else:
 mask_lim = ~mask_nl  #'~' is a logical NOT (bitwise inversion).  when it is applied to a bool array, it flips true->false and false->true
 idx_nl   = np.where(mask_nl)[0]
 ells_lim = ells[mask_lim] #ells in limber regime
-# nonLIMBER: [lmin,lswitch]
-#    LIMBER: [lswitch+1,lmax]
 z_edges = params_APS['field_1_params']['z']
 nch     = z_edges.size - 1
+
+want_blocks = params_APS['generate_cl_f1f1'] or params_APS['generate_cl_f2f2']
+if want_blocks and l_limber_switch >= 0:
+    raise ValueError('{f1}x{f1}/{f2}x{f2} blocks are still only implemented fully non-Limber. '
+                     'Set l_limber_switch = -1.'.format(f1=params_APS['field_1'].upper(),
+                                                        f2=params_APS['field_2'].upper())
+                    )
+    
 #Pre-allocate arrays
-Cl_f1   = np.zeros((nch, ells.size), dtype=float) if params_APS['generate_cl_field_1'] else None
-Cl_f2   = np.zeros(      ells.size , dtype=float) if params_APS['generate_cl_field_2'] else None
-Cl_f1f2 = np.zeros((nch, ells.size), dtype=float) if params_APS['generate_cl_cross'  ] else None
+if not gal_bins: 
+    raise NotImplementedError('multi-bin still only for count')
+Cl_f1   = np.zeros((nch,          ells.size), dtype=float) if params_APS['generate_cl_f1'  ] else None
+Cl_f2   = np.zeros((nbgal,        ells.size), dtype=float) if params_APS['generate_cl_f2'  ] else None
+Cl_f1f2 = np.zeros((nbgal, nch  , ells.size), dtype=float) if params_APS['generate_cl_f1f2'] else None
+Cl_f1f1 = np.zeros((nch  , nch  , ells.size), dtype=float) if params_APS['generate_cl_f1f1'] else None
+Cl_f2f2 = np.zeros((nbgal, nbgal, ells.size), dtype=float) if params_APS['generate_cl_f2f2'] else None
 #####################################################################################################
-need_hi = params_APS['generate_cl_field_1'] or params_APS['generate_cl_cross']
-need_g  = params_APS['generate_cl_field_2'] or params_APS['generate_cl_cross']
+need_hi = params_APS['generate_cl_f1'] or params_APS['generate_cl_f1f2'] or params_APS['generate_cl_f1f1']
+need_g  = params_APS['generate_cl_f2'] or params_APS['generate_cl_f1f2'] or params_APS['generate_cl_f2f2']
 
 if idx_nl.size > 0 and (need_hi or need_g):
     t_nl = time.time()
     ###
-    zg_min, zg_max = cnlb.find_active_z_support(W_f2_func, #toknow the active support of field2 (galaxy bin now)
-                                                params_APS['field_2_params']['z_min'],
-                                                params_APS['field_2_params']['z_max'],
-                                               )
-    #k_grid covering both Field 1 and Field 2
-    chi_max = results.comoving_radial_distance(max(z_edges[-1], zg_max))
+    zmax_all = max([z_edges[-1]] + [g['z_support'][1] for g in gal_bins]) #zmax between HI and Gal
+    #k_grid covering both Field 1 and Field 2    
+    chi_max  = results.comoving_radial_distance(zmax_all)    
     k_grid  = cnlb.build_hybrid_k_grid(chi_max=chi_max, 
                                        k_min=k_min, k_split=k_split,
                                        k_max=k_max, nklog=nk_log, npp=npp_k)
@@ -862,28 +766,24 @@ if idx_nl.size > 0 and (need_hi or need_g):
                                                include_rsd_HI = params_APS['include_rsd_HI'],
                                                f_interp=f_interp,
                                               )
-        chi_nodes = results.comoving_radial_distance(z_nodes)
-        Pk_zk     = np.maximum(pk_interp.P(z_nodes, k_grid, grid=True), 0.0)
-        weighted_overd = (wz*W_overd)[:, None]*np.sqrt(Pk_zk)
-        weighted_rsd   = (wz*W_rsd  )[:, None]*np.sqrt(Pk_zk) if W_rsd is not None else None
-        hi_tracers.append((chi_nodes, weighted_overd, weighted_rsd))
+        hi_tracers.append(cnlb.make_tracer(z_nodes, wz, W_overd, W_rsd, results, pk_interp, k_grid))
 
     #[FIELD2] precompute Field2 (galaxy bin) tracer on the same kgrid
-    zg_nodes, wg = cnlb.gauss_legendre_z_grid(zg_min, zg_max, nz_field2) 
-    if is_f2_count:
-        Wg_overd, Wg_rsd = cnlb.kernel_galaxy_nodes(z_nodes=zg_nodes, W_overd_func=W_f2_func,
-                                                    config_dict=params_APS['field_2_params'],
-                                                    camb_params=pars, camb_results=results,
-                                                    include_rsd=use_rsd_gal,f_interp=f_interp,)
-    else:
-        Wg_overd = np.nan_to_num(W_f2_func(zg_nodes), nan=0.0)
-        Wg_rsd   = None    
-        
-    chig_nodes      = results.comoving_radial_distance(zg_nodes)        
-    Pkg_zk          = np.maximum(pk_interp.P(zg_nodes, k_grid, grid=True), 0.0)    
-    weighted_g_over = (wg*Wg_overd)[:, None]*np.sqrt(Pkg_zk)
-    weighted_g_rsd  = (wg*Wg_rsd  )[:, None]*np.sqrt(Pkg_zk) if Wg_rsd is not None else None
-    g_tracer        = (chig_nodes, weighted_g_over, weighted_g_rsd)
+    gal_tracers = []
+    for g in gal_bins:
+        zg_a, zg_b   = g['z_support']
+        zg_nodes, wg = cnlb.gauss_legendre_z_grid(zg_a, zg_b, nz_field2)
+        if is_f2_count:
+            Wg_overd, Wg_rsd = cnlb.kernel_galaxy_nodes(z_nodes=zg_nodes, 
+                                                        W_overd_func=g['W'],
+                                                        config_dict=g['params'],
+                                                        camb_params=pars, 
+                                                        camb_results=results,
+                                                        include_rsd=use_rsd_gal, 
+                                                        f_interp=f_interp)
+        else:
+            Wg_overd, Wg_rsd = np.nan_to_num(g['W'](zg_nodes), nan=0.0), None
+        gal_tracers.append(cnlb.make_tracer(zg_nodes, wg, Wg_overd, Wg_rsd, results, pk_interp, k_grid))    
     ###
     if params_general['verbose']:
         print('Computing non-Limber Cls for {} multipoles (l = {}..{})...'.format(idx_nl.size, 
@@ -892,24 +792,26 @@ if idx_nl.size > 0 and (need_hi or need_g):
                                                                                  ))
 
     for count, idx in enumerate(idx_nl):
-        ell = ells[idx]
+        ell      = ells[idx]
         jl_table = cnlb.build_jl_table(ell, x_max=k_grid[-1]*chi_max, dx=0.02, include_rsd=need_rsd)
+        D_hi     = np.array([cnlb.compute_delta_ell(ell, k_grid, *t, jl_table) for t in hi_tracers])  if need_hi else None
+        D_g      = np.array([cnlb.compute_delta_ell(ell, k_grid, *t, jl_table) for t in gal_tracers]) if need_g  else None
+        if params_APS['generate_cl_f1f1']:     
+            Cl_f1f1[:,:,idx] = cnlb.cl_block(k_grid, D_hi, D_hi) # (nch, nch, nell)
+        elif params_APS['generate_cl_f1']:#Ps.: Cl_f1 = np.einsum('iil->il', Cl_hihi) [diagonal term]
+            Cl_f1[:,idx]     = [cnlb.cl_from_deltas(k_grid, d, d) for d in D_hi]
+        if params_APS['generate_cl_f2f2']:    
+            Cl_f2f2[:,:,idx] = cnlb.cl_block(k_grid, D_g, D_g)   # (nbgal, nbgal, nell)
+        elif params_APS['generate_cl_f2']:    
+            Cl_f2[:,idx]     = [cnlb.cl_from_deltas(k_grid, d, d) for d in D_g]
+        if params_APS['generate_cl_f1f2']:  
+            Cl_f1f2[:,:,idx] = cnlb.cl_block(k_grid, D_g, D_hi)  # (nbgal, nch, nell)
 
-        if need_g:
-            delta_g = cnlb.compute_delta_ell(ell, k_grid, g_tracer[0], g_tracer[1],  g_tracer[2], jl_table)
-            if params_APS['generate_cl_field_2']:
-                Cl_f2[idx] = cnlb.cl_from_deltas(k_grid, delta_g, delta_g)
-
-        if need_hi:
-            for i in range(nch):
-                delta_hi = cnlb.compute_delta_ell(ell, k_grid, hi_tracers[i][0], hi_tracers[i][1], hi_tracers[i][2], jl_table)
-                if params_APS['generate_cl_field_1']:
-                    Cl_f1[i, idx] = cnlb.cl_from_deltas(k_grid, delta_hi, delta_hi)
-                if params_APS['generate_cl_cross']:
-                    Cl_f1f2[i, idx] = cnlb.cl_from_deltas(k_grid, delta_hi, delta_g)
-
-        if params_general['verbose'] and ((count + 1) % 25 == 0 or count == idx_nl.size - 1):
-            print('  non-Limber progress: {}/{} (l={}) [{:.1f}s]'.format(count+1, idx_nl.size, ell, time.time() - t_nl))
+        if params_general['verbose'] and ((count+1)%25==0 or count==idx_nl.size-1):
+            print('  non-Limber progress: {}/{} (l={}) [{:.1f}s]'.format(count+1,idx_nl.size,ell,time.time()-t_nl))
+    #If it is assumed the full f1 matrix, clf1f1, we fill clf1 as its diag.
+    if (Cl_f1f1 is not None) and (Cl_f1 is not None): Cl_f1[:] = np.einsum('iil->il', Cl_f1f1)
+    if (Cl_f2f2 is not None) and (Cl_f2 is not None): Cl_f2[:] = np.einsum('aal->al', Cl_f2f2)
 
 #####################################################################################################
 if params_general['verbose']:
@@ -939,7 +841,7 @@ if params['save_Pk']:
                         )        
     del zstring, zsave, ksave, Pksave
 
-if params_APS['generate_cl_field_1']:
+if params_APS['generate_cl_f1']:
     if params_general['verbose']: print('Generating {} Ang Power Spectrum...'.format(params_APS['field_1'].upper()))
     # Mandatory f1=HI -- the same estructure can be use to gamma
     if ells_lim.size > 0: # The binning is constructed in redshift sorting
@@ -979,8 +881,8 @@ if params_APS['generate_cl_field_1']:
 else:
     if params_general['verbose']: print('skipping {} Ang Power Spectrum'.format(params_APS['field_1'].upper()))
     print('\n')
-    
-if params_APS['generate_cl_field_2']:
+        
+if params_APS['generate_cl_f2']:
     if params_general['verbose']: print('Generating {} Ang Power Spectrum...'.format(params_APS['field_2'].upper()))
     if ells_lim.size>0:
         if params_APS['field_2'].lower() in ['galaxy', 'density', 'dens', 'source', 'overdensity', 'count', 'counting']:
@@ -1029,16 +931,47 @@ if params_APS['generate_cl_field_2']:
     if params_general['verbose']: print('Generated.\nSaving...')
     import creating_dir
     creating_dir.verification_dir(params_APS['pathout'].split('/')[-1], "/".join(( params_APS['pathout'].split('/')[:-1] )))
-    pathname = cxft.savedata(l_ = params_APS['l'], 
-                             Cl_= np.asmatrix(Cl_f2), filename='{}_cl'.format(params_APS['field_2'].upper()), 
-                             prefix = params_APS['prefix'] , suffix=params_APS['suffix'], 
-                             path   = params_APS['pathout'], header=params_APS['field_2_params']['header'])  
-    if params_general['verbose']: print('Saved at {}'.format(pathname))
+    for ib, g in enumerate(gal_bins):
+        prefix   = params_APS['prefix_raw'].format(b=g['ibin']) if params_APS['prefix_raw'] else None
+        pathname = cxft.savedata(l_ = params_APS['l'], 
+                                 Cl_= np.asmatrix(Cl_f2[ib]), filename='{}_cl'.format(params_APS['field_2'].upper()), 
+                                 prefix = prefix, suffix=params_APS['suffix'], 
+                                 path   = params_APS['pathout'], header=g['header']
+                                )        
+        if params_general['verbose']: print('Saved at {}'.format(pathname))
     print('\n') 
 else:
     if params_general['verbose']: print('skipping {} Ang Power Spectrum'.format(params_APS['field_2'].upper()))
 
-if params_APS['generate_cl_cross']:
+if 0: #waiting the next steps
+    if params_APS['generate_cl_f1f1'] and ells_lim.size>0:
+        Cl_f1f1[:,:,mask_lim] = 0.0                       # off-diagonals: zero in Limber
+        for i in range(nch):
+            Cl_f1f1[i,i,mask_lim] = Cl_f1[i, mask_lim]    # diagonal = HI auto tail
+    
+    if params_APS['generate_cl_f2f2'] and ells_lim.size>0:
+        nbgal = len(gal_bins)
+        for bin_a in range(nbgal):
+            for bin_b in range(bin_a, nbgal): # upper triangle, then mirror
+                za_min, za_max = gal_bins[bin_a]['z_support']
+                zb_min, zb_max = gal_bins[bin_b]['z_support']
+                zg_min, zg_max = max(za_min, zb_min), min(za_max, zb_max) # overlap
+                if zg_min >= zg_max:
+                    cl = 0.0 # no overlap -> zero
+                else:
+                    cl = np.atleast_1d(cxft.angular_power_spectrum_ij(
+                            camb_params=pars, camb_results=results,
+                            Pk_camb_interp=pk_interp, params_aps=params_APS,
+                            W_f1_i=gal_bins[bin_a]['W'],
+                            W_f2_j=gal_bins[bin_b]['W'],
+                            l     =ells_lim,
+                            z_min =zg_min, z_max=zg_max,
+                            kind_integrator='quad', quad_limit=5000,
+                            quad_bound=None, verbose=False)['cl'])
+                Cl_f2f2[bin_a,bin_b, mask_lim] = cl
+                Cl_f2f2[bin_b,bin_a, mask_lim] = cl # symmetric        
+            
+if params_APS['generate_cl_f1f2']:
     if params_general['verbose']: print('Generating {}x{} Ang Power Spectrum...'.format(params_APS['field_1'].upper(), params_APS['field_2'].upper()))
     if ells_lim.size>0:
         for i in range(nch):
@@ -1091,13 +1024,15 @@ if params_APS['generate_cl_cross']:
     import creating_dir
     creating_dir.verification_dir(params_APS['pathout'].split('/')[-1], "/".join(( params_APS['pathout'].split('/')[:-1] )))
     #creating_dir.verification_dir("auxiliary_data",params_APS['pathout'])
-    pathname = cxft.savedata(l_ = params_APS['l'], 
-                             Cl_= np.asmatrix(Cl_f1f2), filename='{}x{}_cl'.format(params_APS['field_1'].upper(), params_APS['field_2'].upper()), 
-                             prefix = params_APS['prefix'] , suffix=params_APS['suffix'], 
-                             path   = params_APS['pathout'], 
-                             header =  "[1] l, [>2] {}-{} Cl [multipoles, redshift/frequency bins]".format(params_APS['field_1'].upper(), params_APS['field_2'].upper())
-                            )      
-    if params_general['verbose']: print('Saved at {}'.format(pathname))
+    for ib, g in enumerate(gal_bins):
+        prefix   = params_APS['prefix_raw'].format(b=g['ibin']) if params_APS['prefix_raw'] else None
+        pathname = cxft.savedata(l_ = params_APS['l'], 
+                                 Cl_= np.asmatrix(Cl_f1f2[ib]), filename='{}x{}_cl'.format(params_APS['field_1'].upper(), params_APS['field_2'].upper()), 
+                                 prefix = prefix, suffix=params_APS['suffix'], 
+                                 path   = params_APS['pathout'], 
+                                 header =  "[1] l, [>2] {}-{} Cl [multipoles, redshift/frequency bins]".format(params_APS['field_1'].upper(), params_APS['field_2'].upper())
+                                )      
+        if params_general['verbose']: print('Saved at {}'.format(pathname))
     print('\n')
 else:
     if params_general['verbose']:  print('skipping {}x{} Ang Power Spectrum...'.format(params_APS['field_1'].upper(), params_APS['field_2'].upper()))
