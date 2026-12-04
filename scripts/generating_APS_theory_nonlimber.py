@@ -71,16 +71,6 @@ save_Pk_at_z            = np.array([float(item.strip()) for item in save_Pk_at_z
 #path_to_hubble_z      nprocs = comm.Get_size() = config.get(       "CAMB","path_to_hubble_z"      )
 #path_to_comovel_dist_z = config.get(       "CAMB","path_to_comovel_dist_z")
 ############
-#NonLIMBER
-l_limber_switch = config.getint(  "NonLimber","l_limber_switch")
-nz_field1       = config.getint(  "NonLimber","nz_field1"      )
-nz_field2       = config.getint(  "NonLimber","nz_field2"      )
-k_min           = config.getfloat("NonLimber","k_min"          )
-k_max           = config.getfloat("NonLimber","k_max"          )
-k_split         = config.getfloat("NonLimber","k_split"        )
-nk_log          = config.getint(  "NonLimber","nk_log"         )
-npp_k           = config.getint(  "NonLimber","npp_k"          )
-############
 #APS
 field_1             = config.get(        "APS","field_1"            )
 field_2             = config.get(        "APS","field_2"            )
@@ -159,6 +149,17 @@ omegaHI        = config.get("21cm","omegaHI")
 biasHI         = config.get("21cm","biasHI")
 include_rsd_HI = config.getboolean('21cm','include_rsd_HI')
 
+############
+#NonLIMBER
+l_limber_switch = config.getint(  "NonLimber","l_limber_switch")
+nz_field1       = config.getint(  "NonLimber","nz_field1"      )
+nz_field2       = config.getint(  "NonLimber","nz_field2"      )
+k_min           = config.getfloat("NonLimber","k_min"          )
+k_max           = config.getfloat("NonLimber","k_max"          )
+k_split         = config.getfloat("NonLimber","k_split"        )
+nk_log          = config.getint(  "NonLimber","nk_log"         )
+npp_k           = config.getint(  "NonLimber","npp_k"          )
+r_switch_tol    = config.getfloat("NonLimber", "r_switch_tol"  )
 ###############################################################################
 # You can modify any options in the parameters.ini file by the command terminal
 ###############################################################################
@@ -188,12 +189,12 @@ parser.add_argument('--kmax'           , action = 'store', dest = 'kmax'        
 parser.add_argument('--minkh'          , action = 'store', dest = 'minkh'          , default = minkh          , help = '')
 parser.add_argument('--maxkh'          , action = 'store', dest = 'maxkh'          , default = maxkh          , help = '')
 parser.add_argument('--npoints'        , action = 'store', dest = 'npoints'        , default = npoints        , help = '')
-parser.add_argument('--Pk_nonlinear'   , action = 'store', dest = 'Pk_nonlinear'   , default = Pk_nonlinear   , help = '')
+parser.add_argument('--Pk_nonlinear'   , action = 'store', dest = 'Pk_nonlinear'   , default = Pk_nonlinear   , help = '', type=hdata.str2bool)
 parser.add_argument('--halofit_version', action = 'store', dest = 'halofit_version', default = halofit_version, help = '')
 parser.add_argument('--accuracyBoost'  , action = 'store', dest = 'accuracyBoost'  , default = accuracyBoost  , help = '')
 parser.add_argument('--lsampleBoost'   , action = 'store', dest = 'lsampleBoost'   , default = lsampleBoost   , help = '')
 parser.add_argument('--laccuracyBoost' , action = 'store', dest = 'laccuracyBoost' , default = laccuracyBoost , help = '')
-parser.add_argument('--save_Pk'        , action = 'store', dest = 'save_Pk'        , default = save_Pk        , help = '')
+parser.add_argument('--save_Pk'        , action = 'store', dest = 'save_Pk'        , default = save_Pk        , help = '', type=hdata.str2bool)
 #parser.add_argument('--save_Pk_at_z'   , action = 'store', dest = 'save_Pk_at_z'   , default = save_Pk_at_z   , help = '')
 parser.add_argument('--save_Pk_at_z'   , action = 'store', dest = 'save_Pk_at_z'   , default = save_Pk_at_z   , nargs='+', type=float)#,  help='List of numbers (space separated)')
 
@@ -216,26 +217,15 @@ parser.add_argument('--pathout', action = 'store', dest = 'pathout', default = p
 parser.add_argument('--prefix' , action = 'store', dest = 'prefix' , default = prefix , help = '')
 parser.add_argument('--suffix' , action = 'store', dest = 'suffix' , default = suffix , help = '')
 
-#NonlIMBER
-parser.add_argument('--l_limber_switch' , action = 'store', dest = 'l_limber_switch' , default = l_limber_switch , help = '')
-parser.add_argument('--nz_field1'       , action = 'store', dest = 'nz_field1'       , default = nz_field1       , help = '')
-parser.add_argument('--nz_field2'       , action = 'store', dest = 'nz_field2'       , default = nz_field2       , help = '')
-parser.add_argument('--k_min'           , action = 'store', dest = 'k_min'           , default = k_min           , help = '')
-parser.add_argument('--k_max'           , action = 'store', dest = 'k_max'           , default = k_max           , help = '')
-parser.add_argument('--k_split'         , action = 'store', dest = 'k_split'         , default = k_split         , help = '')
-parser.add_argument('--nk_log'          , action = 'store', dest = 'nk_log'          , default = nk_log          , help = '')
-parser.add_argument('--npp_k'           , action = 'store', dest = 'npp_k'           , default = npp_k           , help = '')
-
-
 #SHEARS
 parser.add_argument('--path_to_shear_params_file', action = 'store', dest = 'path_to_shear_params_file', default = path_to_shear_params_file, help = '')
 parser.add_argument('--survey_shear'             , action = 'store', dest = 'survey_shear'             , default = survey_shear             , help = '')
 parser.add_argument('--dataset_shear'            , action = 'store', dest = 'dataset_shear'            , default = dataset_shear            , help = '')
-parser.add_argument('--binning_shear'            , action = 'store', dest = 'binning_shear'            , default = binning_shear            , help = '')
+parser.add_argument('--binning_shear'            , action = 'store', dest = 'binning_shear'            , default = binning_shear            , help = '', type=hdata.str2bool)
 parser.add_argument('--parameters_shear_set'     , action = 'store', dest = 'parameters_shear_set'     , default = parameters_shear_set     , help = '')
 parser.add_argument('--photometric_shear_lkl'    , action = 'store', dest = 'photometric_shear_lkl'    , default = photometric_shear_lkl    , help = '')
 parser.add_argument('--bin_to_use_shear'         , action = 'store', dest = 'bin_to_use_shear'         , default = bin_to_use_shear         , help = '')
-parser.add_argument('--include_ia'               , action = 'store', dest = 'include_ia'               , default = include_ia               , help = '')
+parser.add_argument('--include_ia'               , action = 'store', dest = 'include_ia'               , default = include_ia               , help = '', type=hdata.str2bool)
 parser.add_argument('--L_model'                  , action = 'store', dest = 'L_model'                  , default = L_model                  , help = '')
 parser.add_argument('--L_value'                  , action = 'store', dest = 'L_value'                  , default = L_value                  , help = '')
 parser.add_argument('--F_model'                  , action = 'store', dest = 'F_model'                  , default = F_model                  , help = '')
@@ -258,10 +248,10 @@ parser.add_argument('--mode_count'               , action = 'store', dest = 'mod
 parser.add_argument('--bias_model'               , action = 'store', dest = 'bias_model'               , default = bias_model               , help = '')
 parser.add_argument('--bias_value'               , action = 'store', dest = 'bias_value'               , default = bias_value               , help = '')
 parser.add_argument('--path_to_bias_file'        , action = 'store', dest = 'path_to_bias_file'        , default = path_to_bias_file        , help = '')
-parser.add_argument('--binning_count'            , action = 'store', dest = 'binning_count'            , default = binning_count            , help = '')
+parser.add_argument('--binning_count'            , action = 'store', dest = 'binning_count'            , default = binning_count            , help = '', type=hdata.str2bool)
 parser.add_argument('--parameters_count_set'     , action = 'store', dest = 'parameters_count_set'     , default = parameters_count_set     , help = '')
 parser.add_argument('--photometric_count_lkl'    , action = 'store', dest = 'photometric_count_lkl'    , default = photometric_count_lkl    , help = '')
-parser.add_argument('--bin_to_use_count'         , action = 'store', dest = 'bin_to_use_count'         , default = bin_to_use_count         , help = '')
+parser.add_argument('--bin_to_use_count'         , action = 'store', dest = 'bin_to_use_count'         , default = bin_to_use_count         , help = 'all | 1,3 | 0to4 | 0to4,10 ("-" separates bins, "to" makes a range)')
 parser.add_argument('--include_rsd_Gal'          , action = 'store', dest = 'include_rsd_Gal'          , default = include_rsd_Gal          , help = '', type=hdata.str2bool)
 parser.add_argument('--include_mb_Gal'           , action = 'store', dest = 'include_mb_Gal'           , default = include_mb_Gal           , help = '', type=hdata.str2bool)
 parser.add_argument('--mu_rsd'                   , action = 'store', dest = 'mu_rsd'                   , default = mu_rsd                   , help = '')
@@ -280,11 +270,23 @@ parser.add_argument('--nchannels'         , action = 'store', dest = 'nchannels'
 #21cm
 parser.add_argument('--omegaHI_model' , action = 'store', dest = 'omegaHI_model' , default = omegaHI_model , help = '')
 parser.add_argument('--biasHI_model'  , action = 'store', dest = 'biasHI_model'  , default = biasHI_model  , help = '')
-parser.add_argument('--fit_omegaHI'   , action = 'store', dest = 'fit_omegaHI'   , default = fit_omegaHI   , help = '')
-parser.add_argument('--fit_biasHI'    , action = 'store', dest = 'fit_biasHI'    , default = fit_biasHI    , help = '')
+parser.add_argument('--fit_omegaHI'   , action = 'store', dest = 'fit_omegaHI'   , default = fit_omegaHI   , help = '', type=hdata.str2bool)
+parser.add_argument('--fit_biasHI'    , action = 'store', dest = 'fit_biasHI'    , default = fit_biasHI    , help = '', type=hdata.str2bool)
 parser.add_argument('--omegaHI'       , action = 'store', dest = 'omegaHI'       , default = omegaHI       , help = '')
 parser.add_argument('--biasHI'        , action = 'store', dest = 'biasHI'        , default = biasHI        , help = '')
 parser.add_argument('--include_rsd_HI', action = 'store', dest = 'include_rsd_HI', default = include_rsd_HI, help = '', type=hdata.str2bool)
+
+#NonlIMBER
+parser.add_argument('--l_limber_switch' , action = 'store', dest = 'l_limber_switch' , default = l_limber_switch , help = '')
+parser.add_argument('--nz_field1'       , action = 'store', dest = 'nz_field1'       , default = nz_field1       , help = '')
+parser.add_argument('--nz_field2'       , action = 'store', dest = 'nz_field2'       , default = nz_field2       , help = '')
+parser.add_argument('--k_min'           , action = 'store', dest = 'k_min'           , default = k_min           , help = '')
+parser.add_argument('--k_max'           , action = 'store', dest = 'k_max'           , default = k_max           , help = '')
+parser.add_argument('--k_split'         , action = 'store', dest = 'k_split'         , default = k_split         , help = '')
+parser.add_argument('--nk_log'          , action = 'store', dest = 'nk_log'          , default = nk_log          , help = '')
+parser.add_argument('--npp_k'           , action = 'store', dest = 'npp_k'           , default = npp_k           , help = '')
+parser.add_argument('--r_switch_tol'    , action = 'store', dest = 'r_switch_tol'    , default = r_switch_tol    , help = '')
+
 arguments = parser.parse_args()
 ###############################################################################
 # Variables
@@ -337,16 +339,6 @@ generate_cl_f2f2 = bool(arguments.generate_cl_f2f2)
 pathout          = str(arguments.pathout)
 prefix           = str(arguments.prefix)
 suffix           = str(arguments.suffix)
-
-#nonLIMBER
-l_limber_switch = int(arguments.l_limber_switch)
-nz_field1       = int(arguments.nz_field1)
-nz_field2       = int(arguments.nz_field2)
-k_min           = float(arguments.k_min)
-k_max           = float(arguments.k_max)
-k_split         = float(arguments.k_split)
-nk_log          = int(arguments.nk_log)
-npp_k           = int(arguments.npp_k)
 
 #SHEAR
 path_to_shear_params_file = str(arguments.path_to_shear_params_file)
@@ -406,8 +398,24 @@ fit_biasHI     = bool(arguments.fit_biasHI)
 omegaHI        = str(arguments.omegaHI)
 biasHI         = str(arguments.biasHI)
 include_rsd_HI = bool(arguments.include_rsd_HI)
+
+#nonLIMBER
+l_limber_switch = int(arguments.l_limber_switch)
+nz_field1       = int(arguments.nz_field1)
+nz_field2       = int(arguments.nz_field2)
+k_min           = float(arguments.k_min)
+k_max           = float(arguments.k_max)
+k_split         = float(arguments.k_split)
+nk_log          = int(arguments.nk_log)
+npp_k           = int(arguments.npp_k)
+r_switch_tol    = float(arguments.r_switch_tol)
 ############################################################################################
 #####################################################################################################
+if (generate_cl_f1==False) and (generate_cl_f1f1==True):
+    generate_cl_f1=True
+if (generate_cl_f2==False) and (generate_cl_f2f2==True):
+    generate_cl_f2=True    
+
 if omegaHI_model=="":
     omegaHI_model=None
 if biasHI_model=="":
@@ -540,8 +548,7 @@ params_hi_survey    = {'field':'hi',
 
 params_APS['l'] = np.arange(params_APS['l_min'], params_APS['l_max']+1, 1)	
 #binning=True
-
-########################################################################################################################################
+#####################################################################################################
 del verbose, threshold, #sphBessel
 del H0, ombh2, omch2, As, mnu, w0, wa, DE_model, ns, kmax, minkh, maxkh, npoints, Pk_nonlinear, halofit_version, save_Pk, save_Pk_at_z
 del accuracyBoost, lsampleBoost, laccuracyBoost
@@ -558,7 +565,6 @@ if params_general['verbose']:
     print('\n===========================================')
     print('Starting the code')
     print('===========================================\n')
-    #
     print('Calculating the matter Pk...')
 
 pars = camb.set_params(halofit_version=params['halofit_version'],
@@ -624,6 +630,13 @@ if  params_APS['field_2'].lower() in ['cmbwl', 'wlcmb', 'convergence', 'cmb', 'k
     #params_APS['field_2_params']['np_ini']=500000
     W_f2_func  = cxft.kernel_cmb_interp(camb_params=pars, camb_results=results, interp=True) #lambda function
     params_APS['field_2_params']['header'] = "[1] l, [2] {f2}-{f2} Cl [multipoles, redshift/frequency bin] --survey: CMB".format(f2=params_APS['field_2'].upper())    
+    gal_bins = [{'ibin'      : None, 'W': W_f2_func, # gal_bins name is only a ...
+                 'params'    : params_APS['field_2_params'],
+                 'z_support' : (params_APS['field_2_params']['z_min'], params_APS['field_2_params']['z_max']),
+                 'header'    : params_APS['field_2_params']['header'],
+                 'quad_bound'      : [0.1, 100], 'quad_limit'       : 5000,# CMBxCMB
+                 'quad_bound_cross': None,       'quad_limit_cross': 100} # HIxCMB               
+               ]
     if params_general['verbose']: print('Field 2: CMB WL')        
     del params_cmbwl_survey
     #
@@ -649,14 +662,22 @@ elif params_APS['field_2'].lower() in ['lensing','lens', 'shear']:
     W_f2_j = cxft.kernel_galaxy_lensing_i_dict(ibin=params_APS['field_2_params']['bin_to_use'],
                                               camb_params=pars, camb_results=results, binning=params_shear_survey['binning'], 
                                               pars=params_APS['field_2_params'], verbose=0)
-    W_f2_func = lambda x: W_f2_j['W_interp'](x) #if (x>=params_APS['field_2_params']['z_min'])*(x<=params_APS['field_2_params']['z_max']) else 0    
+    #W_f2_func = lambda x: W_f2_j['W_interp'](x) #if (x>=params_APS['field_2_params']['z_min'])*(x<=params_APS['field_2_params']['z_max']) else 0    
+    W_f2_func = W_f2_j['W_interp']
     params_APS['field_2_params']['header'] = "[1] l, [>2] {f1}-{f1} Cl [multipoles, redshift/frequency bin] --survey: {s} | --dataset: {d} | bin: {b}".format(f1=params_APS['field_2'].upper(),
                                                                                                                                                                s=params_APS['field_2_params']['survey'].upper(), 
                                                                                                                                                                d=params_APS['field_2_params']['dataset'].upper(),
                                                                                                                                                                b=params_APS['field_2_params']['bin_to_use']
                                                                                                                                                                )    
     #params_APS['field_2_params']['quad_bound']=None#[0.1,100]
-    #params_APS['field_2_params']['np_ini']=500    
+    #params_APS['field_2_params']['np_ini']=500 
+    gal_bins = [{'ibin'  : params_APS['field_2_params']['bin_to_use'], 'W': W_f2_func, 
+                 'params': params_APS['field_2_params'],
+                 'z_support' : (params_APS['field_2_params']['z_min'], params_APS['field_2_params']['z_max']),
+                 'header'    : params_APS['field_2_params']['header'],                         
+                 'quad_bound'      : None, 'quad_limit'      : 100,   # shear x shear
+                 'quad_bound_cross': None, 'quad_limit_cross': 5000} # HIxshear
+               ]        
     if params_general['verbose']: print('Field 2: SHEAR')        
     del params_shear_survey
 
@@ -683,10 +704,8 @@ elif params_APS['field_2'].lower() in ['galaxy', 'density', 'dens', 'source', 'o
     if not bins_count or any(b < 0 or b >= nbins for b in bins_count):
         raise ValueError('bin_to_use_count {} outside [0, {})'.format(bins_count, nbins))
     params_APS['field_2_params']['bins_to_use'] = bins_count
-    params_APS['field_2_params']['bin_to_use']  = bins_count[0]   # temp, until Step 4
-    gal_bins  = [cnlb.build_count_bin(b, params_APS['field_2_params'], pars, results, f2name) for b in bins_count]
-    nbgal = len(gal_bins)
-    W_f2_func = gal_bins[0]['W'] #temp, until step4
+    edges_g   = cnlb.galaxy_bin_edges(params_APS['field_2_params'])
+    gal_bins  = [cnlb.build_count_bin(b, params_APS['field_2_params'], pars, results, f2name, edges_g) for b in bins_count]
          
     params_APS['field_2_params']['header'] = ("[1] l, [>2] {f1}-{f1} Cl [multipoles, redshift/frequency bin] "
                                               "--survey: {s} | --dataset: {d} | bin: {b}").format(f1=params_APS['field_2'].upper(),
@@ -714,22 +733,25 @@ if l_limber_switch<0:
     mask_nl = np.ones(ells.size, dtype=bool)#all accepts
 else:
     mask_nl = ells<l_limber_switch #only ells<l_limber_switch are true. (nonlimber regime)
-mask_lim = ~mask_nl  #'~' is a logical NOT (bitwise inversion).  when it is applied to a bool array, it flips true->false and false->true
+#'~' is a logical NOT (bitwise inversion).  when it is applied to a bool array, it flips true->false and false->true
+mask_lim = ~mask_nl  
 idx_nl   = np.where(mask_nl)[0]
 ells_lim = ells[mask_lim] #ells in limber regime
-z_edges = params_APS['field_1_params']['z']
-nch     = z_edges.size - 1
+z_edges  = params_APS['field_1_params']['z']
+nch      = z_edges.size - 1
 
-want_blocks = params_APS['generate_cl_f1f1'] or params_APS['generate_cl_f2f2']
-if want_blocks and l_limber_switch >= 0:
-    raise ValueError('{f1}x{f1}/{f2}x{f2} blocks are still only implemented fully non-Limber. '
-                     'Set l_limber_switch = -1.'.format(f1=params_APS['field_1'].upper(),
-                                                        f2=params_APS['field_2'].upper())
-                    )
+#want_blocks = params_APS['generate_cl_f1f1'] or params_APS['generate_cl_f2f2']
+#if want_blocks and l_limber_switch >= 0:
+#    raise ValueError('{f1}x{f1}/{f2}x{f2} blocks are still only implemented fully non-Limber. '
+#                     'Set l_limber_switch = -1.'.format(f1=params_APS['field_1'].upper(),
+#                                                        f2=params_APS['field_2'].upper())
+#                    )
+is_f2_count = params_APS['field_2'].lower() in ['galaxy', 'density', 'dens', 'source', 'overdensity', 'count', 'counting']
+if params_APS['generate_cl_f2f2'] and not is_f2_count:
+    raise ValueError('generate_cl_f2f2 only applies to field_2 = count')
     
 #Pre-allocate arrays
-if not gal_bins: 
-    raise NotImplementedError('multi-bin still only for count')
+nbgal = len(gal_bins)
 Cl_f1   = np.zeros((nch,          ells.size), dtype=float) if params_APS['generate_cl_f1'  ] else None
 Cl_f2   = np.zeros((nbgal,        ells.size), dtype=float) if params_APS['generate_cl_f2'  ] else None
 Cl_f1f2 = np.zeros((nbgal, nch  , ells.size), dtype=float) if params_APS['generate_cl_f1f2'] else None
@@ -738,8 +760,15 @@ Cl_f2f2 = np.zeros((nbgal, nbgal, ells.size), dtype=float) if params_APS['genera
 #####################################################################################################
 need_hi = params_APS['generate_cl_f1'] or params_APS['generate_cl_f1f2'] or params_APS['generate_cl_f1f1']
 need_g  = params_APS['generate_cl_f2'] or params_APS['generate_cl_f1f2'] or params_APS['generate_cl_f2f2']
-
-if idx_nl.size > 0 and (need_hi or need_g):
+#####################################################################################################
+rsd_hi_requested  = need_hi and params_APS['include_rsd_HI']
+rsd_gal_requested = need_g and is_f2_count and params_APS['field_2_params'].get('include_rsd_Gal', False)
+if ells_lim.size>0 and (rsd_hi_requested or rsd_gal_requested):
+    raise ValueError('RSD is currently implemented only in the non-Limber branch. '
+                     'Set l_limber_switch = -1, or disable RSD.')
+#####################################################################################################
+r_at_switch = {}   #filled at the Limber switch; stays empty when there is no switch
+if idx_nl.size > 0 and (need_hi or need_g):#non-limber regime
     t_nl = time.time()
     ###
     zmax_all = max([z_edges[-1]] + [g['z_support'][1] for g in gal_bins]) #zmax between HI and Gal
@@ -749,7 +778,6 @@ if idx_nl.size > 0 and (need_hi or need_g):
                                        k_min=k_min, k_split=k_split,
                                        k_max=k_max, nklog=nk_log, npp=npp_k)
     
-    is_f2_count = params_APS['field_2'].lower() in ['galaxy', 'density', 'dens', 'source', 'overdensity', 'count', 'counting']
     use_rsd_hi  = params_APS['include_rsd_HI']
     use_rsd_gal = is_f2_count and params_APS['field_2_params'].get('include_rsd_Gal', False)
     need_rsd    = use_rsd_hi or use_rsd_gal
@@ -813,6 +841,24 @@ if idx_nl.size > 0 and (need_hi or need_g):
     if (Cl_f1f1 is not None) and (Cl_f1 is not None): Cl_f1[:] = np.einsum('iil->il', Cl_f1f1)
     if (Cl_f2f2 is not None) and (Cl_f2 is not None): Cl_f2[:] = np.einsum('aal->al', Cl_f2f2)
 
+    if ells_lim.size > 0:#Check the jump of the off-diagonal terms at the Limber switch
+        idx_last = idx_nl[-1]
+        checks   = [] #checks = {[field_name, cl[last nonLimber], division name]}
+        if Cl_f1f1 is not None:
+            checks.append((params_APS['field_1'].upper(), Cl_f1f1[:,:,idx_last], 'channels'))
+        if Cl_f2f2 is not None and nbgal > 1:
+            checks.append((params_APS['field_2'].upper(), Cl_f2f2[:,:,idx_last], 'bins'    ))
+        for name, C, unit in checks:
+            rmax, i = cnlb.max_neighbour_corr(C)
+            r_at_switch[name] = rmax
+            msg = ('{n}x{n}: max |r(i,i+1)| = {r:.3f} ({u} {i},{j}) at l = {l}, the last non-Limber multipole. '
+                   'Above l_limber_switch = {s} these off-diagonals are Limber (~0 for {n}).').format(
+                   n=name, r=rmax, u=unit, i=i, j=i+1, l=ells[idx_last], s=l_limber_switch)
+            if rmax>r_switch_tol:
+                print('WARNING: '+msg+' Exceeds r_switch_tol = {}: raise l_limber_switch or use -1.'.format(r_switch_tol))
+            elif params_general['verbose']:
+                print(msg)        
+
 #####################################################################################################
 if params_general['verbose']:
     print('\n------------------------------------------')
@@ -841,9 +887,12 @@ if params['save_Pk']:
                         )        
     del zstring, zsave, ksave, Pksave
 
+#####################################################################################################
+# Galaxy bin edges for the Limber tails (computed once, shared by the COUNT and HIxCOUNT tails)
+    
 if params_APS['generate_cl_f1']:
-    if params_general['verbose']: print('Generating {} Ang Power Spectrum...'.format(params_APS['field_1'].upper()))
     # Mandatory f1=HI -- the same estructure can be use to gamma
+    if params_general['verbose']: print('Generating {} Ang Power Spectrum...'.format(params_APS['field_1'].upper()))        
     if ells_lim.size > 0: # The binning is constructed in redshift sorting
         if params_general['verbose']:
             print('Computing high-l Limber tail for {} (l = {}..{})...'.format(params_APS['field_1'].upper(), ells_lim[0], ells_lim[-1]))
@@ -884,47 +933,18 @@ else:
         
 if params_APS['generate_cl_f2']:
     if params_general['verbose']: print('Generating {} Ang Power Spectrum...'.format(params_APS['field_2'].upper()))
-    if ells_lim.size>0:
-        if params_APS['field_2'].lower() in ['galaxy', 'density', 'dens', 'source', 'overdensity', 'count', 'counting']:
-            zrange   = np.linspace(params_APS["field_2_params"]['z_min'], 
-                                   params_APS["field_2_params"]['z_max'], 
-                                   1001)
-            dNdz_vec = np.array([ cxft.nz_spec(pars=params_APS["field_2_params"])(ix) for ix in zrange ])
-            zgbins   = cxft.compute_equal_number_bounds_lsst(redshift_range=zrange, 
-                                                      redshift_distribution=dNdz_vec, 
-                                                                     n_bins=params_APS["field_2_params"]['nbins'])
-            gbin   = params_APS["field_2_params"]["bin_to_use"]
-            zgbins = zgbins[gbin:gbin+2]
-            quad_limit=5000
-            np_ini = 500
-            #print(20*'01
-            del dNdz_vec,zrange,gbin                
-        elif params_APS['field_2'].lower() in ['cmbwl', 'wlcmb', 'convergence', 'cmb', 'kcmb', 'cmbk']:   
-            zgbins = [0.1,100]
-            quad_limit=5000
-            np_ini = 500000
-        else:
-            zgbins=None
-            quad_limit=100
-            np_ini=500
-        Cl_f2[mask_lim] = np.atleast_1d(
-            cxft.angular_power_spectrum_ij(
-                camb_params=pars,
-                camb_results=results,
-                Pk_camb_interp=pk_interp,
-                params_aps=params_APS,
-                W_f1_i=W_f2_func,
-                W_f2_j=W_f2_func,
-                l=ells_lim,
-                z_min=params_APS['field_2_params']['z_min'],
-                z_max=params_APS['field_2_params']['z_max'],
-                kind_integrator='quad',
-                quad_limit=quad_limit,
-                quad_bound=zgbins,
-                verbose=False,
-            )['cl']
-        )
-        ###
+    if ells_lim.size > 0:    
+        for ib, g in enumerate(gal_bins):
+            Cl_f2[ib, mask_lim] = np.atleast_1d(cxft.angular_power_spectrum_ij(
+                                      camb_params=pars, camb_results=results, 
+                                      Pk_camb_interp=pk_interp, params_aps=params_APS,
+                                      W_f1_i=g['W'], W_f2_j=g['W'], l=ells_lim,
+                                      z_min=params_APS['field_2_params']['z_min'], 
+                                      z_max=params_APS['field_2_params']['z_max'],
+                                      kind_integrator='quad', 
+                                      quad_limit=g['quad_limit'], quad_bound=g['quad_bound'],
+                                      verbose=False)['cl'])
+    ###
     ind = np.where((Cl_f2<params_general['threshold'])*(Cl_f2>-params_general['threshold']))
     Cl_f2[ind]=0    
     ###
@@ -932,7 +952,8 @@ if params_APS['generate_cl_f2']:
     import creating_dir
     creating_dir.verification_dir(params_APS['pathout'].split('/')[-1], "/".join(( params_APS['pathout'].split('/')[:-1] )))
     for ib, g in enumerate(gal_bins):
-        prefix   = params_APS['prefix_raw'].format(b=g['ibin']) if params_APS['prefix_raw'] else None
+        bin_tag  = g['ibin'] if g['ibin'] is not None else 'all'
+        prefix = params_APS['prefix_raw'].format(b=bin_tag) if params_APS['prefix_raw'] else None
         pathname = cxft.savedata(l_ = params_APS['l'], 
                                  Cl_= np.asmatrix(Cl_f2[ib]), filename='{}_cl'.format(params_APS['field_2'].upper()), 
                                  prefix = prefix, suffix=params_APS['suffix'], 
@@ -943,80 +964,106 @@ if params_APS['generate_cl_f2']:
 else:
     if params_general['verbose']: print('skipping {} Ang Power Spectrum'.format(params_APS['field_2'].upper()))
 
-if 0: #waiting the next steps
-    if params_APS['generate_cl_f1f1'] and ells_lim.size>0:
-        Cl_f1f1[:,:,mask_lim] = 0.0                       # off-diagonals: zero in Limber
-        for i in range(nch):
-            Cl_f1f1[i,i,mask_lim] = Cl_f1[i, mask_lim]    # diagonal = HI auto tail
+
+#####################################################################################################
+import creating_dir
+creating_dir.verification_dir(params_APS['pathout'].split('/')[-1], 
+                              "/".join(params_APS['pathout'].split('/')[:-1]))
+f1p, f2p     = params_APS['field_1_params'] , params_APS['field_2_params']
+F1, F2       = params_APS['field_1'].upper(), params_APS['field_2'].upper()
+common_attrs = cnlb.hdf5_safe_attrs({'l_limber_switch': l_limber_switch,
+                                     'nz_field1': nz_field1, 'nz_field2': nz_field2,
+                                     'k_min': k_min, 'k_split': k_split, 'k_max': k_max, 
+                                     'npp_k': npp_k, 'nk_log': nk_log,
+                                     'include_rsd_HI' : params_APS['include_rsd_HI'],
+                                     'include_rsd_Gal': f2p.get('include_rsd_Gal', False),
+                                     'survey': f2p.get('survey'), 'dataset': f2p.get('dataset'),
+                                     'nbins' : f2p.get('nbins'),  'sigma_z': f2p.get('sigma_z'),
+                                     'omegaHI_model': f1p['omegaHI_model'], 'biasHI_model': f1p['biasHI_model'],
+                                     'H0': params['H0'], 'ombh2': params['ombh2'], 'omch2': params['omch2'],
+                                     'As': params['As'], 'ns': params['ns'], 'Pk_nonlinear': params['Pk_nonlinear']})
+del f1p,f2p,F1,F2
+#####################################################################################################
+if params_APS['generate_cl_f1f1']:
+    if ells_lim.size>0: #Limber tail
+        Cl_f1f1[:,:,mask_lim]=0.0
+        if Cl_f1 is not None:
+            for i in range(nch):
+                Cl_f1f1[i,i,mask_lim] = Cl_f1[i,mask_lim]
+    pathname = cnlb.hdf5_pathname(pathname = params_APS['pathout'], 
+                                  filename = '{f}x{f}_cl'.format(f=params_APS['field_1'].upper()),
+                                  prefix   = params_APS['prefix'], 
+                                  suffix   = params_APS['suffix'])
+    cnlb.save_block_hdf5(pathname, Cl_f1f1, ells, symmetric=True,
+                         datasets  = {'z_edges': z_edges, 'nu_edges': np.flip(params_APS['field_1_params']['nu'])},
+                         attrs     = dict(common_attrs, 
+                                          axes='ch_i, ch_j, ell',
+                                          r_neighbour_at_switch=r_at_switch.get(params_APS['field_1'].upper(), -1.0)),
+                         threshold = params_general['threshold'])
+    if params_general['verbose']: print('Saved at {}'.format(pathname))
     
-    if params_APS['generate_cl_f2f2'] and ells_lim.size>0:
-        nbgal = len(gal_bins)
+if params_APS['generate_cl_f2f2']:
+    if ells_lim.size>0:
         for bin_a in range(nbgal):
-            for bin_b in range(bin_a, nbgal): # upper triangle, then mirror
-                za_min, za_max = gal_bins[bin_a]['z_support']
-                zb_min, zb_max = gal_bins[bin_b]['z_support']
-                zg_min, zg_max = max(za_min, zb_min), min(za_max, zb_max) # overlap
-                if zg_min >= zg_max:
-                    cl = 0.0 # no overlap -> zero
-                else:
-                    cl = np.atleast_1d(cxft.angular_power_spectrum_ij(
-                            camb_params=pars, camb_results=results,
-                            Pk_camb_interp=pk_interp, params_aps=params_APS,
-                            W_f1_i=gal_bins[bin_a]['W'],
-                            W_f2_j=gal_bins[bin_b]['W'],
-                            l     =ells_lim,
-                            z_min =zg_min, z_max=zg_max,
-                            kind_integrator='quad', quad_limit=5000,
-                            quad_bound=None, verbose=False)['cl'])
-                Cl_f2f2[bin_a,bin_b, mask_lim] = cl
-                Cl_f2f2[bin_b,bin_a, mask_lim] = cl # symmetric        
-            
+            if Cl_f2 is not None:
+                Cl_f2f2[bin_a,bin_a,mask_lim] = Cl_f2[bin_a, mask_lim]  # same diagonal as COUNT files
+            for bin_b in range(bin_a+1 if Cl_f2 is not None else bin_a, nbgal):
+                (za0, za1) = gal_bins[bin_a]['z_support']
+                (zb0, zb1) = gal_bins[bin_b]['z_support']
+                z0         = max(za0, zb0)
+                z1         = min(za1, zb1)
+                cl = 0.0 if z0 >= z1 else np.atleast_1d(cxft.angular_power_spectrum_ij(
+                                                             camb_params  = pars, 
+                                                             camb_results = results, 
+                                                             Pk_camb_interp = pk_interp, 
+                                                             params_aps     = params_APS,
+                                                             W_f1_i = gal_bins[bin_a]['W'],
+                                                             W_f2_j = gal_bins[bin_b]['W'], 
+                                                             l      = ells_lim,
+                                                             z_min  = z0, 
+                                                             z_max  = z1, 
+                                                             kind_integrator='quad', 
+                                                             quad_limit=5000,
+                                                             quad_bound=None, verbose=False)['cl'])
+                Cl_f2f2[bin_a,bin_b,mask_lim]=cl
+                Cl_f2f2[bin_b,bin_a,mask_lim]=cl
+    bin_tag  = [g['ibin'] for g in gal_bins]
+    bin_tag  = cnlb.bins_tag(bin_tag)
+    pathname = cnlb.hdf5_pathname(pathname=params_APS['pathout'],
+                                  filename='{f}x{f}_cl'.format(f=params_APS['field_2'].upper()),
+                                  prefix=params_APS['prefix_raw'].format(b=bin_tag) if params_APS['prefix_raw'] else bin_tag,
+                                  suffix=params_APS['suffix']
+                                 )
+    cnlb.save_block_hdf5(pathname, Cl_f2f2, ells, symmetric=True,
+                         datasets={'bins'     : np.array([g['ibin'     ] for g in gal_bins]),
+                                   'z_support': np.array([g['z_support'] for g in gal_bins])},
+                         attrs     = dict(common_attrs, 
+                                          axes='bin_a, bin_b, ell', 
+                                          r_neighbour_at_switch=r_at_switch.get(params_APS['field_2'].upper(), -1.0)),
+                         threshold = params_general['threshold'])
+    
+    if params_general['verbose']: print('Saved at {}'.format(pathname))        
+#####################################################################################################
 if params_APS['generate_cl_f1f2']:
     if params_general['verbose']: print('Generating {}x{} Ang Power Spectrum...'.format(params_APS['field_1'].upper(), params_APS['field_2'].upper()))
-    if ells_lim.size>0:
-        for i in range(nch):
-            zxmin = np.amax([z_edges[i:i+2].min(), params_APS['field_2_params']['z_min']])
-            zxmax = np.amin([z_edges[i:i+2].max(), params_APS['field_2_params']['z_max']])
-            if zxmin<=zxmax:
-                if params_APS['field_2'].lower() in ['galaxy', 'density', 'dens', 'source', 'overdensity', 'count', 'counting']:
-                    zrange   = np.linspace(params_APS["field_2_params"]['z_min'], params_APS["field_2_params"]['z_max'], 1001)
-                    dNdz_vec = np.array([ cxft.nz_spec(pars=params_APS["field_2_params"])(ix) for ix in zrange ])
-                    zgbins   = cxft.compute_equal_number_bounds_lsst(redshift_range=zrange, 
-                                                               redshift_distribution=dNdz_vec, 
-                                                               n_bins=params_APS["field_2_params"]['nbins'])
-                    gbin     = params_APS["field_2_params"]["bin_to_use"]
-                    zgbins=zgbins[gbin:gbin+2]
-                    quad_limit=5000
-                    np_ini = 500
-                    del dNdz_vec,zrange,gbin 
-                elif params_APS['field_2'].lower() in ['cmbwl', 'wlcmb', 'convergence', 'cmb', 'kcmb', 'cmbk']:   
-                    zgbins = None#[0.1,100]
-                    quad_limit=100
-                    np_ini = 500000
+    if ells_lim.size > 0:
+        for ib, g in enumerate(gal_bins):
+            for i in range(nch):
+                zxmin = max(z_edges[i]  , params_APS['field_2_params']['z_min'])
+                zxmax = min(z_edges[i+1], params_APS['field_2_params']['z_max'])
+                if zxmin <= zxmax:
+                    Cl_f1f2[ib, i, mask_lim] = np.atleast_1d(cxft.angular_power_spectrum_ij(
+                                                             camb_params=pars, camb_results=results, 
+                                                             Pk_camb_interp=pk_interp, params_aps=params_APS,    
+                                                             W_f1_i=W_f1_func, W_f2_j=g['W'], l=ells_lim,
+                                                             z_min=zxmin, z_max=zxmax,
+                                                             kind_integrator='quad', 
+                                                             #any entry missing the new keys falls back to the auto settings
+                                                             quad_limit=g.get('quad_limit_cross', g['quad_limit']),
+                                                             quad_bound=g.get('quad_bound_cross', g['quad_bound']),
+                                                             verbose=False)['cl'])
                 else:
-                    zgbins=None
-                    quad_limit=5000
-                    np_ini = 500
-
-                Cl_f1f2[i, mask_lim] = np.atleast_1d(
-                    cxft.angular_power_spectrum_ij(
-                        camb_params=pars,
-                        camb_results=results,
-                        Pk_camb_interp=pk_interp,
-                        params_aps=params_APS,
-                        W_f1_i=W_f1_func,
-                        W_f2_j=W_f2_func,
-                        l=ells_lim,
-                        z_min=zxmin,
-                        z_max=zxmax,
-                        kind_integrator='quad',
-                        quad_limit=quad_limit,
-                        quad_bound=zgbins,
-                        verbose=False,
-                    )['cl']
-                )
-            else:
-                Cl_f1f2[i, mask_lim] = 0.0     
+                    Cl_f1f2[ib, i, mask_lim] = 0.0   
     ind = np.where((Cl_f1f2<params_general['threshold'])*(Cl_f1f2>-params_general['threshold']))
     Cl_f1f2[ind]=0 
     ###
@@ -1025,7 +1072,8 @@ if params_APS['generate_cl_f1f2']:
     creating_dir.verification_dir(params_APS['pathout'].split('/')[-1], "/".join(( params_APS['pathout'].split('/')[:-1] )))
     #creating_dir.verification_dir("auxiliary_data",params_APS['pathout'])
     for ib, g in enumerate(gal_bins):
-        prefix   = params_APS['prefix_raw'].format(b=g['ibin']) if params_APS['prefix_raw'] else None
+        bin_tag  = g['ibin'] if g['ibin'] is not None else 'all'
+        prefix = params_APS['prefix_raw'].format(b=bin_tag) if params_APS['prefix_raw'] else None
         pathname = cxft.savedata(l_ = params_APS['l'], 
                                  Cl_= np.asmatrix(Cl_f1f2[ib]), filename='{}x{}_cl'.format(params_APS['field_1'].upper(), params_APS['field_2'].upper()), 
                                  prefix = prefix, suffix=params_APS['suffix'], 

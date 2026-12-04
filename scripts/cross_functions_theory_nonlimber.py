@@ -1,4 +1,4 @@
-import time
+import time, os
 import numpy as np
 from copy import deepcopy as dcopy
 
@@ -246,7 +246,7 @@ def make_tracer(z_nodes, wz, W_overd, W_rsd, camb_results, pk_interp, k_grid):
     return (chi, wo, wr)    
 
 
-def build_count_bin(ibin, base_params, camb_params, camb_results, f2name):
+def build_count_bin(ibin, base_params, camb_params, camb_results, f2name,  edges=None):
     '''
     Dictionary that receives the Galaxy Density parameters, generates the Galaxy Density Kernel,
     Identifies the relevant z-region and returns the general info:
@@ -256,7 +256,7 @@ def build_count_bin(ibin, base_params, camb_params, camb_results, f2name):
         p: dictionary used to generate W. Contains the Galaxy tracer information
         zs: interval with relevant Kernel info
     '''
-    import cross_functions_theory_4forecast as c4ft 
+    import cross_functions_theory_4forecast as c4ft     
     p = dcopy(base_params); p['bin_to_use'] = ibin
     W = c4ft.kernel_galaxy_clustering_i_vec(camb_params         = camb_params, 
                                             camb_results        = camb_results, 
@@ -272,9 +272,14 @@ def build_count_bin(ibin, base_params, camb_params, camb_results, f2name):
                                             get_dict_format     = False,      
                                             verbose             = False)
     zs = find_active_z_support(W, p['z_min'], p['z_max'])
+    if edges is None:
+        edges = galaxy_bin_edges(p)    
     header =  "[1] l, [>2] {f1}-{f1} Cl [multipoles, redshift/frequency bin] --survey: {s} | --dataset: {d} | bin: {b}".format(
         f1=f2name,s =p['survey'].upper(), d =p['dataset'].upper(),b =p['bin_to_use']) 
-    return {'ibin': ibin, 'W': W, 'params': p, 'z_support': zs, 'header': header}
+    return {'ibin': ibin, 'W': W, 'params': p, 'z_support': zs,
+            'quad_bound'      : edges[ibin:ibin+2], 'quad_limit'      : 5000,
+            'quad_bound_cross': edges[ibin:ibin+2], 'quad_limit_cross': 5000,
+            'header': header}    
 
     
 def cl_block(k, DA, DB, int_type='s'):
@@ -342,4 +347,152 @@ def cl_from_deltas(k_grid,deltaA, deltaB, int_type='s'):
         return (2/np.pi)*simpson(integrand,x=k_grid)
     elif int_type.lower() in ['trapezoid', 'trapz','trap', 't']:
         return np.trapezoid(integrand,x=k_grid)*(2/np.pi)
-        
+
+
+def galaxy_bin_edges(pars, Np=1001):
+    '''
+    Photometric bin edges for the galaxy survey in pars (LSST or EUCLID)
+    '''
+    import cross_functions_theory as cxft
+    survey = pars['survey'].upper()
+    if survey == 'LSST':
+        zr   = np.linspace(pars['z_min'], pars['z_max'], Np)
+        nz   = cxft.nz_spec(pars=pars)
+        dNdz = np.array([nz(z) for z in zr])
+        return np.asarray(cxft.compute_equal_number_bounds_lsst(zr, dNdz, pars['nbins']))
+    elif survey == 'EUCLID':
+        return cxft.euclid_bin_edges(pars)        
+    #elif survey == 'EUCLID':
+        #edges = np.asarray(pars['zbin_edges'])
+        #if edges.size-1 == int(pars['nbins']):
+        #    return edges
+        #return np.around(np.linspace(edges.min(), edges.max(), pars['nbins']), decimals=6)
+    else:
+        raise NameError('No bin-edge rule for survey {}'.format(pars['survey']))        
+
+def bins_tag(bins):
+    '''
+    Compact, reversible tag for a list of bins: 
+    Ex.: [0,1,2,5,7,8] -> '0to2-5-7to8'
+    '''
+    bins = sorted(set(int(b) for b in bins))
+    runs, start, prev = [], bins[0], bins[0]
+    for b in bins[1:]:
+        if b == prev+1:
+            prev = b
+            continue
+        runs.append((start, prev))
+        start = prev = b
+    runs.append((start, prev))
+    return '-'.join(str(a) if a == b else '{}to{}'.format(a, b) for a, b in runs)
+    
+def hdf5_pathname(pathname, filename, prefix=None, suffix=None, ext='h5'):
+    if prefix: filename = '_'.join((prefix, filename))
+    if suffix: filename = '_'.join((filename, suffix))
+    return os.path.join(pathname, '{}.{}'.format(filename, ext))
+
+def hdf5_safe_attrs(d):
+    '''
+    h5py attrs cannot hold None/dicts: keep numbers and bools, stringify the rest
+    d : dictionary
+    rewrite the dictionary in order to avoid non-number/non-Bool values.
+    '''
+    out = {}
+    for key, val in d.items():
+        if isinstance(val, (bool, int, float, np.integer, np.floating)):
+            out[key] = val
+        else:
+            out[key] = str(val)
+    return out
+
+def save_block_hdf5(pathname, cl, ells, datasets=None, symmetric=False, attrs=None, threshold=None):
+    '''
+    Save a block of angular power spectra to an HDF5 file.
+
+    Write a 3D array Cl[field1, field2, ell] (e.g. HIxHI, COUNTxCOUNT or HIxCOUNT)
+    together with the multipoles, optional extra datasets (bin edges,
+    selected bins, ...) and metadata attributes (run settings).
+
+    Parameters
+    ----------
+    pathname : str
+        Full path of the output file, including the '.h5' extension.
+        An existing file is overwritten.
+    cl : numpy.ndarray, shape (#[field1], #[field2], nell)
+        Angular power spectra for every pair of tracers (field1, field2) at each
+        multipole. Rows follow the first tracer set, columns the second.
+    ells : numpy.ndarray, shape (nell,)
+        Multipoles matching the last axis of ``cl``.
+    symmetric : bool, optional
+        If True, the block is an auto block of a single tracer set
+        (#[field1] == #[field2]) and is made exactly symmetric by averaging
+        Cl[field1, field2] and Cl[field2, field1] at every multipole. This removes
+        round-off differences from computing C_f1f2 and C_f2f1 separately;
+        the diagonal is unchanged. Must be False for cross blocks between
+        two different tracer sets (e.g. HIxCOUNT), even if #[field1] == #[field2].
+        Default is False.
+    datasets : dict, optional
+        Extra arrays to store as datasets, ``{name: array}``, e.g.
+        ``{'z_edges': z_edges, 'bins': bins}``. Default is None.
+    attrs : dict, optional
+        Scalars or strings to store as file attributes, ``{name: value}``,
+        e.g. ``{'l_limber_switch': -1, 'axes': 'ch_i, ch_j, ell'}``.
+        Default is None.
+    threshold : float, optional
+        If given, entries with |Cl| < threshold are set to zero before
+        saving, matching the treatment of the .txt outputs.
+        Default is None (no clipping).
+
+    Returns
+    -------
+    pathname : str
+        Path of the written file.
+
+    Raises
+    ------
+    ValueError
+        If ``symmetric`` is True and ``cl`` is not square in its first
+        two axes.
+
+    Notes
+    -----
+    File layout:
+        /ell        (nell,)
+        /cl         (#[field1], #[field2], nell)
+        /<name>     one dataset per entry in ``datasets``
+        attributes  one per entry in ``attrs``
+    Read back with ``h5py.File(pathname, 'r')['cl'][()]``.
+    '''
+    import h5py
+    #cl.transpose(1, 0, 2): swaps the first two axes, keep the third one
+    if symmetric and (cl.shape[0]!=cl.shape[1]):
+        raise ValueError('symmetric=True needs a square block, got shape {}'.format(cl.shape))
+    if symmetric:
+        cl = 0.5*(cl + cl.transpose(1, 0, 2))        
+    #cl = 0.5*(cl + cl.transpose(1, 0, 2)) if cl.shape[0] == cl.shape[1] else cl
+    if threshold is not None:
+        cl = np.where(np.abs(cl)<threshold, 0.0, cl)
+    with h5py.File(pathname, 'w') as f:
+        f['ell'] = ells
+        f['cl']  = cl
+        for key, val in (datasets or {}).items(): f[key] = val       #creates a dataset
+        for key, val in (attrs or {}).items():    f.attrs[key] = val #file-level attribute:small metadata
+    return pathname        
+
+
+def max_neighbour_corr(cl_block_l, offset=1):
+    """
+    Largest |r(i, i+offset)| in one ell-slice of an auto block.
+
+    cl_block_l : (n, n) array, the block at a single multipole.
+    Returns (rmax, i) where i is the first index of the pair.
+    """
+    d = np.sqrt(np.abs(np.diag(cl_block_l)))
+    i = np.arange(cl_block_l.shape[0]-offset)
+    with np.errstate(divide='ignore', invalid='ignore'):
+        r = cl_block_l[i, i+offset]/(d[i]*d[i+offset])
+    r = np.nan_to_num(r,nan=0.0)
+    k = int(np.argmax(np.abs(r)))
+    return float(np.abs(r[k])), int(i[k])    
+
+    

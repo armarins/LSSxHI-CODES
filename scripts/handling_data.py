@@ -1,15 +1,22 @@
 import numpy as np
-import os, sys
+import os, sys, re
 import healpy as hp
 import astropy.io.fits as fits
 from copy import deepcopy as dcopy
-#HImap-r0023-f1z15.fits
 
 def parse_bins(s, nbins):
     s = str(s).strip().lower()
     if s == 'all':
         return list(range(nbins))
-    return [int(x) for x in s.replace(' ', '').split(',') if x]
+    out = set()
+    for tok in re.split(r'[,\-\s]+', s):
+        if not tok: continue
+        if 'to' in tok:
+            a,b = (int(x) for x in tok.split('to'))
+            out.update(range(a, b+1))
+        else:
+            out.add(int(tok))
+    return sorted(out)
 
 # Helper function to correctly parse boolean strings from the command line
 def str2bool(v):

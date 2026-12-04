@@ -598,18 +598,8 @@ def get_galaxy_shotnoise(pars=None, lmin=0,lmax=int(3*256)):
         clvec = np.vstack([ (4*np.pi*pars['f_sky'])*( STERADIAN/(ingbar) )*np.ones_like(lvec) for ingbar in ngbar ])
         return {'l':lvec, 'cl':clvec}
     elif pars['survey'].upper() in ['EUCLID']:
-        if int(pars['zbin_edges'].size-1)==int(pars['nbins']):
-            bins = pars['zbin_edges']  
-        else:
-            try:
-                zimin=pars['zbin_edges'].min()
-                zimax=pars['zbin_edges'].max()
-                bins = np.around( np.linspace(zimin, zimax, pars['nbins']), decimals=6)                    
-                pars['zbin_edges'] = bins
-                del zimin,zimax
-            except:
-                bins = np.around( np.linspace(z_min, z_max, pars['nbins']), decimals=6)                    
-                pars['zbin_edges'] = bins        
+        bins = euclid_bin_edges(pars)
+        pars['zbin_edges'] = bins.copy()      
         ngbar=[]
         for zimin,zimax in zip(bins[:-1], bins[1:]):
             idNdz = np.array([ integrate.quad(lambda izp: nz_convolved(zp=izp,pars=pars, galaxy_normalization=True)(iz), zimin, zimax)[0] \
@@ -819,9 +809,12 @@ def dNdz_func(pars=None, binning=False, verbose=False,
     zrange = np.linspace(z_min, z_max, Np)
     if type_field.lower() in ['lensing','lens', 'shear']:
         if binning:
-            pars['zbin_edges'] = np.linspace( pars['zbin_min'], pars['zbin_max'], pars['nbins']+1 )
-            nch   = pars['nbins']
-            zbins = pars['zbin_edges']  
+            #pars['zbin_edges'] = np.linspace( pars['zbin_min'], pars['zbin_max'], pars['nbins']+1 )
+            #nch   = pars['nbins']
+            #zbins = pars['zbin_edges']  
+            nch   = int(pars['nbins'])
+            zbins = euclid_bin_edges(pars)
+            pars['zbin_edges'] = zbins.copy()            
             for i in range(nch):
                 zi_min, zi_max = zbins[i], zbins[i+1]
                 idNdz      = np.array([ integrate.quad(lambda izp: nz_convolved(zp=izp,pars=pars)(iz), zi_min, zi_max)[0] for iz in zrange ])
@@ -846,22 +839,14 @@ def dNdz_func(pars=None, binning=False, verbose=False,
                     else:
                         dNdz_vec = np.vstack(( dNdz_vec,dcopy(dNdz_dict[ikey]) ))                
             elif pars['survey'].upper()=='EUCLID':                 
-                nch   = pars['nbins']
-                if int(pars['zbin_edges'].size-1)==int(pars['nbins']):
-                    zbins = pars['zbin_edges']  
-                else:
-                    try:
-                        zimin=pars['zbin_edges'].min()
-                        zimax=pars['zbin_edges'].max()
-                        bins = np.around( np.linspace(zimin, zimax, pars['nbins']), decimals=6)                    
-                        pars['zbin_edges'] = bins
-                        del zimin,zimax
-                    except:
-                        bins = np.around( np.linspace(z_min, z_max, pars['nbins']), decimals=6)                    
-                        pars['zbin_edges'] = bins
+                nch   = int(pars['nbins'])
+                zbins = euclid_bin_edges(pars)
+                pars['zbin_edges'] = zbins.copy()
                 for i in range(nch):
                     zi_min, zi_max = zbins[i], zbins[i+1]
-                    idNdz      = np.array([ integrate.quad(lambda izp: nz_convolved(zp=izp,pars=pars)(iz), zi_min, zi_max)[0] for iz in zrange ])
+                    idNdz      = np.array([ integrate.quad(lambda izp: 
+                                                           nz_convolved(zp=izp,pars=pars)(iz), zi_min, zi_max)[0]
+                                                           for iz in zrange ])
                     idNdz_intp = CubicSpline(zrange, idNdz)    
                     idNdz      = idNdz/integrate.quad(lambda iz : idNdz_intp(iz), z_min, z_max)[0]
                     if not i: dNdz_vec = dcopy(idNdz)
@@ -966,6 +951,13 @@ def source_bins_lsst(redshift_range, redshift_distribution, dens_pars, normalise
     combined_data = {'redshift_range': redshift_range,'bins': source_redshift_distribution_dict}
     return source_redshift_distribution_dict
 
+
+def euclid_bin_edges(pars):
+    nbins = int(pars['nbins'])
+    edges = np.asarray(pars['zbin_edges'], dtype=float)
+    if edges.size != nbins+1:
+        edges = np.linspace(edges.min(), edges.max(), nbins + 1)
+    return edges
 ##############################################################################################################
 def get_bias_model(bias_model=None, bias_value=1, pars=None, path_to_file=None, z_range=None):
     #[1]
