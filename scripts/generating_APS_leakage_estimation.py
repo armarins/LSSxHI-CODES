@@ -33,7 +33,7 @@ elif sys.version_info[0]==3:
 
 #PATH2SCRIPTfiles
 #PATH=os.getcwd()
-PATH='/data/AMARINS/LSSxHI-CODES/scripts'
+PATH = os.path.dirname(os.path.abspath(__file__))#PATH='/data/AMARINS/LSSxHI-CODES/scripts'
 ###################################################################
 # This part is for extracting information from parameters.ini file
 ###################################################################
@@ -147,19 +147,19 @@ if params_general['verbose']:
     print(params_path)
 
 #########################################
-params_vars = {'cl_cx':np.loadtxt(params_path['filepath_cross'] ).T[1:,:] }
+params_vars = {'cl_cx':np.loadtxt(params_path['filepath_cross'] ).T[1:,:] } #[150]
 params_general['nch'] = int(params_vars['cl_cx'].shape[0])
 
 ###############################
 sim_names = []
 #for j,jsim in enumerate(np.sort( np.asarray( os.listdir(params_path['dirpath_sims']) ) )):
-for j,jsim in enumerate(np.sort( np.asarray( os.listdir(params_path['dirpath_estimated']) ) )):
+for j,jsim in enumerate(np.sort( np.asarray( os.listdir(params_path['dirpath_estimated']) ) )):#[156]
     if 'sim' in jsim:
         sim_names.append(jsim)
 params_vars['sim_names'] = np.asarray(sim_names)
 del sim_names,j,jsim
 
-for j,jsim in enumerate(params_vars['sim_names'][:params_general['nreals']+1]):
+for j,jsim in enumerate(params_vars['sim_names'][:params_general['nreals']+1]):#[162]
     alm_kp_sim_imag = np.loadtxt(os.path.join(params_path['dirpath_sims'],jsim, 'alm_kappa_sim_imag.txt')).T[2]
     alm_kp_sim_real = np.loadtxt(os.path.join(params_path['dirpath_sims'],jsim, 'alm_kappa_sim_real.txt')).T[2] 
     _cx_            = np.loadtxt(os.path.join(params_path['dirpath_sims'],jsim, 'cl_cross_sim.txt')).T[1:,:]
@@ -173,20 +173,16 @@ for j,jsim in enumerate(params_vars['sim_names'][:params_general['nreals']+1]):
         cl_cx_field1_field2_sim_sim_matrix = np.vstack(( cl_cx_field1_field2_sim_sim_matrix, dcopy(_cx_.flatten()) ))     
 params_vars['cl_cx_f1f2_sim_sim_matrix'] = cl_cx_field1_field2_sim_sim_matrix
 params_vars['alm_f2_sim_matrix']         = alm_field2_sim_matrix
-del alm_kp_sim,jsim,cl_cx_field1_field2_sim_sim_matrix, alm_field2_sim_matrix
-
-
+del alm_kp_sim,jsim,cl_cx_field1_field2_sim_sim_matrix, alm_field2_sim_matrix#[176]
 
 for j,jsim in enumerate(params_vars['sim_names'][:params_general['nreals']+1]):
     dirpath_jrec = os.path.join(params_path['dirpath_estimated'],jsim)
-    for jname in os.listdir(dirpath_jrec):
-        if 'extHI'     in jname: jhifilename = jname
-        if 'mixmatrix' in jname: jmixname    = jname
-    _mp_         = hdata.getmap(dirpath_=dirpath_jrec, filename_=jhifilename, healpix_readingformat=0, hdu=1)
+    _rec_ = hdata.load_rec(dirpath_jrec, keys=['extHI', 'mixmatrix'])
+    _mp_  = _rec_['extHI']
     _alm_hi_rec_ = hp.map2alm(maps=_mp_, pol=False)
     _cx_         = np.vstack([hp.alm2cl(alms1=_alm_hi_rec_[jch], alms2=params_vars['alm_f2_sim_matrix'][j]) for jch in range(params_general['nch'])])
 
-    _A_ = hdata.getmap(dirpath_=dirpath_jrec, filename_=jmixname, healpix_readingformat=0 , hdu=1)
+    _A_ =  _rec_['mixmatrix']
     _w_ = np.dot( np.linalg.inv(np.dot(_A_.T,_A_)), _A_.T)
     _w_ = np.dot(_A_,_w_) 
     
@@ -200,7 +196,7 @@ params_vars['cl_cx_f1f2_rec_sim_matrix'] = cl_cx_field1_field2_rec_sim_matrix
 params_vars['filter_matrix'] = filter_matrix
 del _w_, _A_, _cx_, _mp_
 del _alm_hi_rec_,cl_cx_field1_field2_rec_sim_matrix,filter_matrix,
-del dirpath_jrec,jname,jsim,j,jhifilename,jmixname
+del dirpath_jrec, jsim, j, _rec_
 
 params_vars['cl_cx_f1f2_sim_sim_mean'] = np.average(params_vars['cl_cx_f1f2_sim_sim_matrix'][1:,:],axis=0).reshape(params_general['nch'],-1)
 #params_vars['cl_cx_f1f2_rec_sim_L0'] = params_vars['cl_cx_f1f2_rec_sim_matrix'][0].reshape(params_general['nch'],-1)

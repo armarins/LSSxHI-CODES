@@ -1,9 +1,13 @@
 import numpy as np
-import os, sys, re
+import os, sys, re, json
+import h5py, shutil, warnings
 import healpy as hp
 import astropy.io.fits as fits
 from copy import deepcopy as dcopy
 
+REC_KEYS = ('extHI', 'extFG', 'mixmatrix')
+REC_H5   = 'fgremoval.h5'
+            
 def parse_bins(s, nbins):
     s = str(s).strip().lower()
     if s == 'all':
@@ -12,10 +16,17 @@ def parse_bins(s, nbins):
     for tok in re.split(r'[,\-\s]+', s):
         if not tok: continue
         if 'to' in tok:
-            a,b = (int(x) for x in tok.split('to'))
-            out.update(range(a, b+1))
+            parts = tok.split('to')
+            if len(parts)!=2:#basic check #only a single range
+                raise ValueError('Invalid bin range {!r}'.format(tok))            
+            a,b = int(parts[0]), int(parts[1])
+            if a>b:#basic check# make sure that is sorted
+                raise ValueError('Invalid bin range {!r}: start > end'.format(tok))            
+            out.update(range(a,b+1))
         else:
             out.add(int(tok))
+    if not out or any(b<0 or b>=nbins for b in out):#bsic. make sure that is a real bin
+        raise ValueError('Invalid bins {!r} for nbins_tot={}'.format(s, nbins))            
     return sorted(out)
 
 # Helper function to correctly parse boolean strings from the command line
@@ -1290,3 +1301,369 @@ def save_FITS_newformat_observed(output_info=None):
         new_name = os.path.join(output_info['output_dir'], new_name)
         print("Saving in {}".format(new_name))
     print('Complete.')
+
+#PATH info
+def _to_json(x):
+    '''
+    Turn numpy types into plain Python for json
+    '''
+    if isinstance(x, np.ndarray ):   return x.tolist()
+    if isinstance(x, np.integer ):   return int(x)
+    if isinstance(x, np.floating):   return float(x)
+    if isinstance(x, dict):          return {k: _to_json(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)): return [_to_json(v) for v in x]
+    if isinstance(x, np.bool_): return bool(x)
+    return x    
+
+def list_sim_dirs(project_dir):
+    '''
+    Return 
+        {index: path} for the sim(j) folders in project_dir.
+    '''
+    _SIM_RE = re.compile(r'^sim(\d+)$')
+    out = {}
+    if not os.path.isdir(project_dir):
+        return out
+    for name in os.listdir(project_dir):
+        m = _SIM_RE.match(name)
+        p = os.path.join(project_dir, name)
+        if m and os.path.isdir(p):
+            out[int(m.group(1))] = p
+    return out
+
+def run_signature(cov_info):
+    '''
+    Define the simulation set
+    '''
+    keep = {'inputs'   : cov_info['inputs'],
+            'structure': cov_info['structure'],
+            'settings' : cov_info.get('settings'),
+            'seeds'    : {k: v for k, v in cov_info['seeds'].items() if k != 'nrealizations'}}
+    return json.loads(json.dumps(_to_json(keep), sort_keys=True))  # normalized for comparison    
+
+def prepare_project_dir(project_dir, cov_info, sims_info, verbose=False):
+    mode     = sims_info['existing_project']
+    nreal    = sims_info['nrealizations']
+    sims     = list_sim_dirs(project_dir)
+    old_path = os.path.join(project_dir, 'covariance_info.json')
+    #old_info = json.load(open(old_path)) if os.path.exists(old_path) else None
+    old_info = None
+    if os.path.exists(old_path):
+        with open(old_path) as f:
+            old_info = json.load(f)
+  
+    if mode == 'wipe':#cleaning the folder
+        for p in sims.values(): shutil.rmtree(p)
+        for f in ('covariance_info.json', 'seed_hi', 'seed_kunc', 'fixed_fields.h5'):
+            fp = os.path.join(project_dir, f)
+            if os.path.exists(fp): os.remove(fp)
+        if os.path.isdir(project_dir):
+            for fname in os.listdir(project_dir):
+                if 'alm_kappa_uncorr_' in fname and fname.endswith('.txt'):
+                    os.remove(os.path.join(project_dir, fname))                
+        if verbose: print('wiped {} sim folders in {}'.format(len(sims), project_dir))
+        return      
+
+    # refuse/clean_extra: the old run must be the same set of simulations
+    if sims and old_info is None:
+        raise RuntimeError('{} has {} sim folders but no covariance_info.json; '
+                           'cannot tell what made them. Use existing_project=wipe '
+                           'or another project name.'.format(project_dir, len(sims)))
+        
+    if old_info is not None and ( run_signature(old_info)!=run_signature(cov_info) ):#to make sure not deleting existing or overwritten
+        raise RuntimeError('{} holds a different simulation set (inputs/structure/seeds differ). '
+                           'Use another project name or existing_project=wipe.'.format(project_dir))
+        
+    extra = sorted(j for j in sims if j >= nreal)
+    if extra and ( mode=='refuse' ):
+        raise RuntimeError('{} sim folders beyond nrealizations={} (e.g. sim{}). '
+                           'Use existing_project=clean_extra or wipe.'.format(len(extra), nreal, extra[0]))
+    for j in extra:                      # mode == 'clean_extra'
+        shutil.rmtree(sims[j])
+    if verbose and extra:
+        print('removed {} stale sim folders (sim{}..sim{})'.format(len(extra), extra[0], extra[-1]))    
+
+
+#HANDLING HDF5 files
+def save_project_h5(path, 
+                    alm_unc, l_all, m_all, ell, 
+                    bins, M, N, lmax, 
+                    dtype='complex128'):
+    with h5py.File(path, 'w') as f:
+        f['alm_kappa_uncorr'] = alm_unc.astype(dtype)
+        f['l']                = l_all.astype(np.int16)
+        f['m']                = m_all.astype(np.int16)
+        f['ell']              = ell; 
+        f['bins']             = np.asarray(bins)
+        f.attrs.update({'M': M, 'N': N, 'lmax': lmax})   
+
+def save_sim_h5(path, 
+                alm_hi, alm_gal, cl_hi, cl_gal, cl_cross, ell,
+                seed_hi, seed_kunc, bins=None,
+                dtype='complex128', alm_corr=None):
+    with h5py.File(path, 'w') as f:
+        f['alm_hi_sim']    = alm_hi.astype(dtype)    # (M, nalm)
+        f['alm_kappa_sim'] = alm_gal.astype(dtype)   # (N, nalm)
+        if alm_corr is not None:
+            f['alm_kappa_corr'] = alm_corr.astype(dtype)
+        f['ell']          = ell
+        if bins is not None:
+            f['bins']     = np.asarray(bins)        
+        f['cl_hi_sim']    = cl_hi                    # (M, nell)
+        f['cl_kappa_sim'] = cl_gal                   # (N, nell)
+        f['cl_cross_sim'] = cl_cross                 # (N, M, nell): one array instead of N files
+        f.attrs.update({'seed_hi': int(seed_hi), 'seed_kunc': int(seed_kunc),
+                        'M': alm_hi.shape[0], 'N': alm_gal.shape[0],
+                        'lmax': int(ell[-1])})     
+
+def load_sim_h5(path, fixed_path=None, with_corr=False, as_complex128=True):
+    '''
+    Load a single realization from sim.h5
+    - path: 
+        path to the HDF5 file. the name needs to contaon the .h5 extension
+    - fixed_path: 
+        path to the fixed file (does not change with seeds)
+    - with_corr=True: 
+        reconstruct alm_kappa_corr from fixed_fields.h5 if absent 
+        (valid when the run used fixed_gal_seed=True).
+    - as_complex128=True: 
+        handling different file type, avoinding precision loss
+        upcast complex64 alms to complex128 so they can be passed directly to healpy
+    '''
+    with h5py.File(path, 'r') as f:
+        out = {k: f[k][()] for k in f.keys()}
+        out.update(f.attrs)
+    if with_corr and 'alm_kappa_corr' not in out:
+        if fixed_path is None:
+            fixed_path = os.path.dirname( os.path.dirname(os.path.abspath(path)) )
+            fixed_path = os.path.join( fixed_path,'fixed_fields.h5' )
+        if not os.path.exists(fixed_path):
+            raise FileNotFoundError(
+                'alm_kappa_corr not in {} and {} not found. '
+                'Run with save_alm_split=True or fixed_gal_seed=True.'.format(path, fixed_path))            
+        with h5py.File(fixed_path, 'r') as g:
+            alm_unc = g['alm_kappa_uncorr'][()]
+        if out['alm_kappa_sim'].dtype == np.complex64 or alm_unc.dtype == np.complex64:
+            warnings.warn('Reconstructing alm_kappa_corr by subtracting complex64 arrays; '
+                          'weak correlations may lose precision. Use alm_dtype=complex128 '
+                          'or save_alm_split=True if high precision is needed.', RuntimeWarning)
+        out['alm_kappa_corr'] = (out['alm_kappa_sim'].astype(np.complex128, copy=False) 
+                                 - alm_unc.astype(np.complex128, copy=False) )
+
+    if as_complex128:
+        for k, v in out.items():
+            if k.startswith('alm_') and np.iscomplexobj(v):
+                out[k] = v.astype(np.complex128, copy=False)
+
+    return out   
+
+#####################################################################################################
+# READING SIMULATIONS AND THEORY (txt or HDF5) -- used by PostProcessing and leakage estimation
+#####################################################################################################
+SIM_KEYS = ('alm_hi_sim', 'alm_kappa_sim', 'cl_hi_sim', 'cl_kappa_sim', 'cl_cross_sim')    
+
+def sorted_sim_names(dirpath, nreals=None):
+    '''
+    Return ['sim0','sim1',...] found in dirpath, sorted by number.
+    nreals: keep only the first nreals (None keeps all)
+    '''
+    names = ['sim{}'.format(j) for j in sorted(list_sim_dirs(dirpath))]
+    if not names:
+        raise FileNotFoundError('no sim<j> folders in {}'.format(dirpath))
+    return names if nreals is None else names[:nreals]
+
+def _sim_txt_name(sim_dir, name, prefix=None, suffix=None):
+    if prefix: name = '_'.join((prefix, name))
+    if suffix: name = '_'.join((name, suffix))
+    return os.path.join(sim_dir, name+'.txt')
+
+def sim_format(sim_dir, prefix=None, suffix=None):#checking folder file format
+    '''
+    'h5'  if sim_dir/sim.h5 exists          (fullcov, save_format=h5)
+    'txt' if the cl_hi_sim txt file exists  (fullcov save_format=txt, or the old simulations script)
+    '''
+    if os.path.exists(os.path.join(sim_dir, 'sim.h5')):
+        return 'h5'
+    if os.path.exists(_sim_txt_name(sim_dir, 'cl_hi_sim', prefix, suffix)):
+        return 'txt'
+    raise FileNotFoundError('{}: neither sim.h5 nor {} found'.format(
+        sim_dir, os.path.basename(_sim_txt_name(sim_dir, 'cl_hi_sim', prefix, suffix))))    
+
+def sim_bins(sim_dir, prefix=None, suffix=None):
+    '''
+    Galaxy bins of a realization, in the order of the galaxy axis.
+    Return:
+        list of ints, or [None] for the old single-bin txt sims.
+    '''
+    if sim_format(sim_dir, prefix, suffix)=='h5':
+        with h5py.File(os.path.join(sim_dir, 'sim.h5'), 'r') as f:
+            if 'bins' in f:
+                return [int(b) for b in f['bins'][()]]
+            nbins = int(f.attrs['N'])
+    else:
+        info = os.path.join(os.path.dirname(os.path.abspath(sim_dir)), 'covariance_info.json')
+        if os.path.exists(info):
+            with open(info) as f:
+                bins = json.load(f)['structure'].get('bins')
+            if bins is not None:
+                return [int(b) for b in bins]
+        # no labels: count the alm columns [l, m, alm_1..alm_N] from the first row only
+        nbins = np.loadtxt(_sim_txt_name(sim_dir, 'alm_kappa_sim_real', prefix, suffix), max_rows=1).size-2
+    if nbins!=1:
+        raise ValueError('{}: {} galaxy bins but no bin labels found'.format(sim_dir, nbins))
+    return [None]
+
+def _bin_index(bins_all, bins):
+    if bins is None:
+        return list(range(len(bins_all)))
+    missing = [b for b in bins if b not in bins_all]
+    if missing:
+        raise ValueError('galaxy bins {} not in the simulations (available: {})'.format(missing, bins_all))
+    return [bins_all.index(b) for b in bins]
+
+def bin_tag(gb,params_general):
+    '''
+    filename tag for (g)alaxy (b)in gb; 
+    empty for single-bin simulation sets (old filenames)
+    '''
+    return '_bin{}'.format(gb) if (gb is not None and params_general['multi_bin']) else ''
+
+def load_jsim(jsim, keys, params_general, params_path):
+    '''
+    one realization of dirpath_sims, txt or h5, restricted to the selected galaxy bins
+    '''
+    bins = None if params_general['bins']==[None] else params_general['bins']
+    return load_sim(os.path.join(params_path['dirpath_sims'], jsim), keys=keys, bins=bins, **params_path['sim_kwargs'])    
+    
+def load_sim(sim_dir, keys=SIM_KEYS, bins=None, prefix=None, suffix=None):
+    '''
+    Load one realization (sim.h5 or txt files), reading only `keys`.
+    bins: galaxy-bin labels to keep (None = all). prefix/suffix: of the txt files.
+    Shapes: alm_hi_sim (M,nalm), alm_kappa_sim (N,nalm), cl_hi_sim (M,nell),
+            cl_kappa_sim (N,nell), cl_cross_sim (N,M,nell); plus 'ell' and 'bins'.
+    '''
+    bad = [k for k in keys if k not in SIM_KEYS]
+    if bad:#checking the files to be read
+        raise ValueError('unknown keys {}; use {}'.format(bad, SIM_KEYS))
+    bins_all = sim_bins(sim_dir, prefix, suffix)
+    idx      = _bin_index(bins_all, bins)
+    out      = {'bins': [bins_all[i] for i in idx]}    
+    #HDF5 branch
+    if sim_format(sim_dir, prefix, suffix)=='h5':
+        with h5py.File(os.path.join(sim_dir, 'sim.h5'), 'r') as f:
+            out['ell'] = f['ell'][()].astype(int)
+            for k in keys:
+                val = f[k][()]
+                if k in ('alm_kappa_sim', 'cl_kappa_sim', 'cl_cross_sim'):
+                    val = val[idx]                                  # galaxy axis is axis 0
+                if k.startswith('alm_'):
+                    val = val.astype(np.complex128, copy=False)     # complex64 runs -> healpy-safe
+                out[k] = val
+        return out  
+    #TXT branch
+    path = lambda name: _sim_txt_name(sim_dir, name, prefix, suffix)
+    for k in keys:
+        if k.startswith('alm_'):
+            # file columns: [l, m, alm_1, ..., alm_n]  ->  .T[2:] gives (n, nalm)
+            re_ = np.atleast_2d(np.loadtxt(path(k+'_real')).T)[2:]
+            im_ = np.atleast_2d(np.loadtxt(path(k+'_imag')).T)[2:]
+            val = np.ascontiguousarray(re_ + 1j*im_)
+            out[k] = val[idx] if k=='alm_kappa_sim' else val
+        elif k=='cl_cross_sim':
+            # fullcov with N>1 writes one file per bin; N==1 and the old code write a single file
+            names = (['cl_cross_sim_bin{}'.format(bins_all[i]) for i in idx]
+                     if len(bins_all)>1 else ['cl_cross_sim'])
+            cls = []
+            for name in names:
+                data = np.atleast_2d(np.loadtxt(path(name)).T)  # [l, Cl_ch1..ch_M]
+                cls.append(data[1:])
+                out['ell'] = data[0].astype(int)
+            out[k] = np.stack(cls)                               # (N, M, nell)
+        else:
+            # cl_hi_sim / cl_kappa_sim: columns [l, Cl_1, ..., Cl_n]
+            data       = np.atleast_2d(np.loadtxt(path(k)).T)
+            out['ell'] = data[0].astype(int)
+            out[k]     = data[1:][idx] if k=='cl_kappa_sim' else data[1:]
+    if 'ell' not in out:   # only alms were read: rebuild ell from the alm size
+        out['ell'] = np.arange(hp.Alm.getlmax(out[keys[0]].shape[-1])+1)
+    return out    
+
+def save_rec_h5(path, rec, attrs=None, map_dtype='float64'):
+    '''
+    One FG-removal realization in one HDF5 file.
+    rec: {'extHI':(nch,npix), 'extFG':(nch,npix), 'mixmatrix':(nch,ns), 'nu':(nbands+1,)}
+    '''
+    with h5py.File(path, 'w') as f:
+        for k, val in rec.items():
+            val  = np.asarray(val)
+            f[k] = val.astype(map_dtype) if k in ('extHI', 'extFG') else val
+        if attrs:
+            f.attrs.update(attrs)
+
+def rec_format(rec_dir):
+    if os.path.exists(os.path.join(rec_dir, REC_H5)):
+        return 'h5'
+    if any(('extHI' in n) and n.endswith('.fits') for n in os.listdir(rec_dir)):
+        return 'fits'
+    raise FileNotFoundError('{}: neither {} nor extHI*.fits found'.format(rec_dir, REC_H5))
+
+def load_rec(rec_dir, keys=REC_KEYS):
+    if rec_format(rec_dir)=='h5':
+        with h5py.File(os.path.join(rec_dir, REC_H5), 'r') as f:
+            return {k: f[k][()].astype(np.float64, copy=False) for k in keys}
+    names = os.listdir(rec_dir)
+    out   = {}
+    for k in keys:
+        fn = [n for n in names if (k in n) and n.endswith('.fits')]
+        if len(fn)!=1:
+            raise FileNotFoundError('{}: expected one {}*.fits, found {}'.format(rec_dir, k, fn))
+        out[k]=getmap(dirpath_  = rec_dir, 
+                      filename_ = fn[0], 
+                      healpix_readingformat=False, 
+                      hdu=1)
+    return out
+    
+    
+def load_theory_auto(path, bins=None):
+    '''
+    Auto spectra C_l^{ii}:
+      .h5 block (HIxHI, COUNTxCOUNT)  -> diagonal of cl[i,i,ell] (rows selected by 'bins' if present)
+      .txt with '{b}' (COUNT_cl)      -> one file per galaxy bin, one row each
+      .txt                            -> [l, Cl_1..Cl_n]
+    Return (cl[n, nell], ell)
+    '''
+    if path.endswith(('.h5', '.hdf5')):
+        with h5py.File(path, 'r') as f:
+            cl      = f['cl'][()]
+            ell     = f['ell'][()].astype(int)
+            bins_h5 = [int(b) for b in f['bins'][()]] if 'bins' in f else None
+        cl = np.einsum('iil->il', cl)                  # diagonal for every ell
+        if bins is not None and bins_h5 is not None:
+            cl = cl[_bin_index(bins_h5, bins)]
+        return cl, ell
+    if '{b}' in path:
+        if bins is None or None in bins:
+            raise ValueError('{}: galaxy bins are needed to fill {{b}}'.format(path))
+        data = [np.atleast_2d(np.loadtxt(path.format(b=b)).T) for b in bins]
+        return np.vstack([d[1:] for d in data]), data[0][0].astype(int)
+    data = np.atleast_2d(np.loadtxt(path).T)
+    return data[1:], data[0].astype(int)
+
+    
+def load_theory_cross(path, bins=None):
+    '''
+    Cross spectra field1 x field2 in txt ([l, Cl_ch1..Cl_chM]); '{b}' -> one file per bin.
+    Return:
+        (Cl[N, M, nell], ell)
+    '''
+    if path.endswith(('.h5', '.hdf5')):#checking if reading the right file
+        raise NotImplementedError('cross theory is only written in txt; got {}'.format(path))
+    if '{b}' in path:
+        if bins is None or None in bins: #sonsistency-checking 
+            raise ValueError('{}: galaxy bins are needed to fill {{b}}'.format(path))
+        data = [np.atleast_2d(np.loadtxt(path.format(b=b)).T) for b in bins]
+    else:
+        if bins is not None and len(bins)>1:
+            raise ValueError('{} has no {{b}} but {} bins were requested'.format(path, len(bins)))
+        data = [np.atleast_2d(np.loadtxt(path).T)]
+    return np.stack([d[1:] for d in data]), data[0][0].astype(int)    

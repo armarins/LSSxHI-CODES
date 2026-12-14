@@ -1,15 +1,12 @@
 #sys.path.insert(1, os.getcwd())
 import os, sys, time
-from copy import deepcopy as dcopy
+import argparse, warnings
 import cross_functions_theory as cxft
-import cross_functions_simulations as cxfs
 import handling_data as hdata
 import numpy as np
 import healpy as hp
 import pandas as pd
-import json
-import argparse
-import warnings
+from copy import deepcopy as dcopy
 warnings.filterwarnings("ignore")
 #####################################################################################################
 if 1:
@@ -30,9 +27,7 @@ elif sys.version_info[0]==3:
 	import configparser
 	config = configparser.ConfigParser()
 
-#PATH2SCRIPTfiles
-#PATH=os.getcwd()
-PATH='/data/AMARINS/LSSxHI-CODES/scripts'
+PATH = os.path.dirname(os.path.abspath(__file__))#PATH='/data/AMARINS/LSSxHI-CODES/scripts'
 ###################################################################
 # This part is for extracting information from parameters.ini file
 ###################################################################
@@ -61,6 +56,9 @@ dirpath_foregrounds  = config.get("PATH","dirpath_foregrounds" )
 dirpath_mask         = config.get("PATH","dirpath_mask" )
 filename_foregrounds = config.get("PATH","filename_foregrounds" )
 filename_mask        = config.get("PATH","filename_mask" )
+prefix_sims          = config.get("PATH","prefix_sims" )
+suffix_sims          = config.get("PATH","suffix_sims" )
+
 #
 filepath_field1       = config.get("PATH","filepath_field1")
 filepath_field2       = config.get("PATH","filepath_field2")
@@ -68,13 +66,16 @@ filepath_cross        = config.get("PATH","filepath_cross" )
 
 #FITS SAVING
 dirpath_savedata = config.get("FITS","dirpath_savedata" )
-filename_newdir  = config.get("FITS","filename_newdir" )
+filename_newdir  = config.get("FITS","filename_newdir"  )
+save_format      = config.get("FITS","save_format"      )
+map_dtype        = config.get("FITS","map_dtype"        )
 
 #FITS
 nside  = config.getint("FITS","nside")
-numin  = config.getint("FITS","numin")
-numax  = config.getint("FITS","numax")
+numin  = config.getfloat("FITS","numin")
+numax  = config.getfloat("FITS","numax")
 nbands = config.getint("FITS","nbands")
+funit  = config.get(   "FITS","funit")
 unit   = config.get(   "FITS","unit")
 stokes = config.get(   "FITS","stokes")
 
@@ -84,14 +85,14 @@ stokes = config.get(   "FITS","stokes")
 ###############################################################################
 parser = argparse.ArgumentParser(description='Modify by the command terminal parameters in {} file'.format(INI))
 #General
-parser.add_argument('--verbose'         , action = 'store', dest = 'verbose'          , default = verbose          , help = '')
+parser.add_argument('--verbose'         , action = 'store', dest = 'verbose'          , default = verbose          , help = '',type=hdata.str2bool)
 parser.add_argument('--project'         , action = 'store', dest = 'project'          , default = project          , help = '')
 #parser.add_argument('--load_simulations', action = 'store', dest = 'load_simulations' , default = load_simulations , help = '')
 
 #Simulations
 parser.add_argument('--nrealizations', action = 'store', dest = 'nrealizations', default = nrealizations, help = '')
 parser.add_argument('--lmax'         , action = 'store', dest = 'lmax'         , default = lmax         , help = '')
-parser.add_argument('--apply_mask'   , action = 'store', dest = 'apply_mask'   , default = apply_mask   , help = '')
+parser.add_argument('--apply_mask'   , action = 'store', dest = 'apply_mask'   , default = apply_mask   , help = '',type=hdata.str2bool)
 
 #Algorithms
 parser.add_argument('--method'    , action = 'store', dest = 'method'    , default = method    , help = '')
@@ -110,9 +111,14 @@ parser.add_argument('--filepath_field1'     , action = 'store', dest = 'filepath
 parser.add_argument('--filepath_field2'     , action = 'store', dest = 'filepath_field2'     , default = filepath_field2     , help = '')
 parser.add_argument('--filepath_cross'      , action = 'store', dest = 'filepath_cross'      , default = filepath_cross      , help = '')
 
+parser.add_argument('--prefix_sims'      , action = 'store', dest = 'prefix_sims'      , default = prefix_sims      , help = '')
+parser.add_argument('--suffix_sims'      , action = 'store', dest = 'suffix_sims'      , default = suffix_sims      , help = '')
+
 #FITS
 parser.add_argument('--dirpath_savedata', action = 'store', dest = 'dirpath_savedata', default = dirpath_savedata, help = '')
 parser.add_argument('--filename_newdir' , action = 'store', dest = 'filename_newdir' , default = filename_newdir , help = '')
+parser.add_argument('--save_format'     , action = 'store', dest = 'save_format'     , default = save_format , help = '')
+parser.add_argument('--map_dtype'       , action = 'store', dest = 'map_dtype'       , default = map_dtype   , help = '')
  
 parser.add_argument('--nside'     , action = 'store', dest = 'nside'     , default = nside     , help = '')
 parser.add_argument('--numin'     , action = 'store', dest = 'numin'     , default = numin     , help = '')
@@ -120,6 +126,7 @@ parser.add_argument('--numax'     , action = 'store', dest = 'numax'     , defau
 parser.add_argument('--nbands'    , action = 'store', dest = 'nbands'    , default = nbands    , help = '')
 parser.add_argument('--unit'      , action = 'store', dest = 'unit'      , default = unit      , help = '')
 parser.add_argument('--stokes'    , action = 'store', dest = 'stokes'    , default = stokes    , help = '')
+parser.add_argument('--funit'     , action = 'store', dest = 'funit'     , default = funit     , help = '')
 
 arguments = parser.parse_args()
 ###############################################################################
@@ -148,10 +155,14 @@ filename_mask        = str(arguments.filename_mask)
 filepath_field1      = str(arguments.filepath_field1)
 filepath_field2      = str(arguments.filepath_field2)
 filepath_cross       = str(arguments.filepath_cross)
+prefix_sims          = str(arguments.prefix_sims)
+suffix_sims          = str(arguments.suffix_sims)
 
 #FITS
 dirpath_savedata = str(arguments.dirpath_savedata)
 filename_newdir  = str(arguments.filename_newdir)
+save_format      = str(arguments.save_format)
+map_dtype        = str(arguments.map_dtype)
 
 nside      = int(arguments.nside)
 numin      = float(arguments.numin)
@@ -159,11 +170,12 @@ numax      = float(arguments.numax)
 nbands     = int(arguments.nbands)
 unit       = str(arguments.unit)
 stokes     = str(arguments.stokes)
+funit      = str(arguments.funit)
 
 
 dirpath_savedata = os.path.join(dirpath_savedata, project)
-#####################################################################################################################################################################
-#####################################################################################################################################################################
+######################################################################################################################
+######################################################################################################################
 params_general = pd.Series({'verbose':verbose,
                             'project':project
                            })
@@ -189,25 +201,36 @@ params_path = pd.Series({'dirpath_chisel'      : dirpath_chisel,
                          'filename_newdir'     : filename_newdir,
                          'filepath_field1'     : filepath_field1,
                          'filepath_field2'     : filepath_field2,
-                         'filepath_cross'      : filepath_cross,                         
+                         'filepath_cross'      : filepath_cross,                               
                         })
 
-params_fits = pd.Series({'nside'     :nside,
-                         'numin'     :numin,
-                         'numax'     :numax,
-                         'nbands'    :nbands,
-                         'unit'      :unit,
-                         'stokes'    :stokes
+params_fits = pd.Series({'nside'      : nside,
+                         'numin'      : numin,
+                         'numax'      : numax,
+                         'nbands'     : nbands,
+                         'unit'       : unit,
+                         'stokes'     : stokes,
+                         'funit'      : funit,
+                         'save_format': save_format.strip().lower(),
+                         'map_dtype'  : map_dtype.strip().lower()
                        })
+
+if params_fits['save_format'] not in ('fits', 'h5'):
+    raise ValueError("save_format must be 'fits' or 'h5'")
+if params_fits['map_dtype'] not in ('float64', 'float32'):
+    raise ValueError("map_dtype must be 'float64' or 'float32'")
+
+params_path['sim_kwargs'] = {'prefix': prefix_sims or None,
+                             'suffix': suffix_sims or None}
 
 #del verbose, project#, load_simulations
 del nrealizations, lmax, apply_mask
 del method, wtransform, ns
-del dirpath_chisel, dirpath_sims, dirpath_foregrounds, dirpath_mask, filename_foregrounds, filename_mask, dirpath_savedata,filename_newdir,filepath_field1,filepath_field2,filepath_cross
-del nside, numin, numax, nbands, unit, stokes
+del dirpath_chisel, dirpath_sims, dirpath_foregrounds, dirpath_mask, filename_foregrounds, filename_mask, dirpath_savedata,filename_newdir,filepath_field1,filepath_field2,filepath_cross,prefix_sims,suffix_sims
+del nside, numin, numax, nbands, unit, stokes, map_dtype, save_format,funit
 
-#####################################################################################################################################################################
-#####################################################################################################################################################################
+######################################################################################################################
+######################################################################################################################
 if params_general['verbose']:
     print('\n--Variables to be used:--')
     print(params_general)    
@@ -238,8 +261,8 @@ if params_general['verbose']:
     print(params_CS)
     print(params_WT)
 
-#####################################################################################################################################################################
-#####################################################################################################################################################################
+######################################################################################################################
+######################################################################################################################
 #loading Foregrodun (FG) maps and the mask
 Mfg = hdata.getmap(dirpath_=params_path.dirpath_foregrounds, filename_=params_path.filename_foregrounds, healpix_readingformat=False, hdu=1)
 if (params_sims.apply_mask) and (params_path.dirpath_mask!="") and (params_path.filename_mask!=""):
@@ -260,10 +283,14 @@ params_path['dirpath_savedata'] = os.path.join(params_path['dirpath_savedata'], 
 
 hdata.file_verification(params_path['dirpath_savedata'],'','ns{}'.format(params_CS['ns']))
 params_path['dirpath_savedata_ns'] = os.path.join(params_path['dirpath_savedata'],'ns{}'.format(params_CS['ns']))
-#####################################################################################################################################################################
-#####################################################################################################################################################################
+######################################################################################################################
+######################################################################################################################
 output_info = {'field':'field', 'nside':params_fits.nside, 
-               'frequency'   :{'min':params_fits.numin, 'max':params_fits.numax,'nbands':params_fits.nbands,  'unit':params_fits.unit}, 
+               'frequency'   :{'min'   :params_fits.numin, 
+                               'max'   :params_fits.numax,
+                               'nbands':params_fits.nbands,  
+                               'funit'  :params_fits.funit
+                              }, 
                'stokes'      :params_fits['stokes'],
                'coverage'    :params_chisel['coverage_flag'], 
                'pathout'     :params_path['dirpath_savedata_ns'],
@@ -280,79 +307,104 @@ output_info['filename'] = hdata.new_formattingnames(F=output_info['field'],
                                                     NSIDE_=output_info['nside'], 
                                                     freq_min=int(output_info['frequency']['min']), 
                                                     freq_max=int(output_info['frequency']['max']),
-                                                    freq_unit=output_info['frequency']['unit'],
+                                                    freq_unit=output_info['frequency']['funit'],
                                                     Num_=output_info['frequency']['nbands'], 
                                                     C=output_info['coverage'], 
                                                     Bres=None,Bmodel=None,A=None, R='')
-#####################################################################################################################################################################
-#####################################################################################################################################################################                                                    
+######################################################################################################################
+######################################################################################################################
 if 1:
     print('\n------------------------------------------------------------------')
     print('Loading the APS theoretically simulated')
     print('------------------------------------------------------------------\n')
 
-clf1 = np.loadtxt(params_path['filepath_field1']).T
-clf2 = np.loadtxt(params_path['filepath_field2']).T
-clcx = np.loadtxt(params_path['filepath_cross'] ).T
-    
-#clf1_dict = cxft.cls_from_matrix2dict(clf1)
-#clf2_dict = cxft.cls_from_matrix2dict(clf2)
-#clcx_dict = cxft.cls_from_matrix2dict(clcx)   
-#nch = int(len(clf1_dict.keys())-1)
-#del clf1, clf2, clcx        
+clf1, ellf1 = hdata.load_theory_auto(params_path['filepath_field1'])   # txt or HIxHI .h5
+if clf1.shape[0]!=Mfg.shape[0]:
+    raise ValueError('theory has {} HI channels but the FG cube has {}'.format(clf1.shape[0], Mfg.shape[0]))
+del clf1, ellf1
 
-load_sims=1
-if load_sims:
-    itime         = time.time()
-    varnames      = ['alm_hi_sim']#, 'cl_hi_sim', 'cl_kappa_sim', 'cl_cross_sim','cross_correlation_coef', 'alm_kappa_sim']
-    dict_all      = cxfs.get_file_simulated_data(path_=params_path['dirpath_sims'], varnames=varnames, nsims_to_use=params_sims.nreals)
-    dict_all_mean = cxfs.dict_averages_from_loaded_data(dict_all_=dict_all, varnames_=varnames)
-    nsims         = int(dict_all_mean[varnames[0]]['bin1']['matrix'].shape[0]    )
-    if params_general['verbose']: print('Loading time for {0:d} sims: {1:.2f} seg'.format(nsims, time.time()-itime)) 
-    del nsims
-    
-params_sims['realizations'] = np.asarray(list(dict_all.keys()))#[:nreals]
-if params_general['verbose']: print("Using the sims: ",params_sims['realizations'])
-#params_sims['realizations']
-#####################################################################################################################################################################
-#####################################################################################################################################################################                                                    
+params_sims['realizations'] = hdata.sorted_sim_names(params_path['dirpath_sims'], params_sims.nreals)
+_sim0_   = os.path.join(params_path['dirpath_sims'], params_sims['realizations'][0])
+sims_fmt = hdata.sim_format(_sim0_, **params_path['sim_kwargs'])
+if params_general['verbose']:
+    print('Simulations: {} format, using {}'.format(sims_fmt, params_sims['realizations']))
+del _sim0_    
+
+######################################################################################################################
+######################################################################################################################
+
+def _remove_stale(d, fmt):#HELPER
+    '''
+    It removes the other format's files, 
+    so a rerun in a different format doesn't leave both in the same sim<j> folder
+    '''
+    for n in os.listdir(d):
+        if fmt=='fits' and n.endswith('.fits') and any(k in n for k in hdata.REC_KEYS):
+            os.remove(os.path.join(d, n))
+        if fmt=='h5' and n==hdata.REC_H5:
+            os.remove(os.path.join(d, n))
+            
 if 1:
     print('\n------------------------------------------------------------------')
     print('Starting the Foreground Removal Process')
     print('------------------------------------------------------------------\n')
+rec_attrs = {'method'     : str(params_chisel['method']),
+             'wtransform' : str(params_chisel['wtransform']),
+             'ns'         : int(params_chisel['ns']),
+             'coverage'   : str(params_chisel['coverage_flag']),
+             'nside'      : int(params_fits.nside),
+             'numin'      : float(params_fits.numin),
+             'numax'      : float(params_fits.numax),
+             'nbands'     : int(params_fits.nbands),
+             'unit'       : str(params_fits.unit),
+             'stokes'     : str(params_fits.stokes),
+             'nameFG'     : str(params_path.filename_foregrounds),
+             'nameM'      : str(params_path.filename_mask),
+             'apply_mask' : bool(params_sims.apply_mask),
+             'sims_format': sims_fmt,
+             'dirpath_sims': str(params_path.dirpath_sims)}
+nu_edges = hdata.nu_bins_vector(params_fits.numin, params_fits.numax, params_fits.nbands)['nu']
 
 for j, jsim in enumerate(params_sims['realizations']):
     print('Job {} -- Sim: {}'.format(j+1, jsim))
-    lmax        = dict_all[jsim]['alm_hi_sim'][0].real.astype(int).max()
-    mmax        = dict_all[jsim]['alm_hi_sim'][1].real.astype(int).max()
-    alm_hi_jsim = dict_all[jsim]['alm_hi_sim'][2:]
-    for num in range(alm_hi_jsim.shape[0]):
-        alm_hi_num = np.ascontiguousarray(alm_hi_jsim[num,:])
-        if not num:  Mhi = hp.alm2map( alm_hi_num,                  params_fits.nside, pol=False)    
-        else:        Mhi = np.vstack(( Mhi, hp.alm2map( alm_hi_num, params_fits.nside, pol=False) ))       
+    _d_ = hdata.load_sim(sim_dir = os.path.join(params_path['dirpath_sims'], jsim),
+                         keys    = ['alm_hi_sim'], 
+                         **params_path['sim_kwargs'])
+    Mhi = hp.alm2map(list(_d_['alm_hi_sim']), params_fits.nside, pol=False)   # (nch, npix)
+    del _d_       
     ###
     params_maps["getdata"] = "observed"
-    #subdirs = cs.checkdir(params_path_cs.pathout, subdirs=["21cm","foregrounds","mixmatrix"],restart=True)
     params_cs, params_wt = cs.load(params_CS,params_WT)
-    X = dcopy(Mhi + Mfg)*MASK
-    X = cs.adaptation_maps(X, params_maps, params_path)
+    X  = dcopy(Mhi + Mfg)*MASK
+    X  = cs.adaptation_maps(X, params_maps, params_path)
     Xr = cs.maps2CSmaps(    X, params_wt  , params_cs)
-    ######
+    ######[368]
     jseed = jsim.split('sim')[1]
-    output_info['pathout_dir'] = os.path.join(output_info['pathout'],str(jsim))
+    output_info['irealization'] = cxft.get_Lformat(L_=jseed)
+    output_info['pathout_dir']  = os.path.join(output_info['pathout'],str(jsim))
+    hdata.file_verification(output_info['pathout'],output_info['filename'],str(jsim))# creates sim<j>/
     #####
-    for i, (ifield_name, ifield_data) in enumerate(zip(['extHI', 'extFG','mixmatrix'],
-                                                       [Xr['reconstruction']['21cm'], Xr['reconstruction']['foregrounds'], Xr["mixmatrix"] ]
-                                                      )
-                                                   ):
-        output_info['field']        = ifield_name
-        output_info['irealization'] = cxft.get_Lformat(L_=jseed)    
-        jfilename = dcopy(output_info['filename'].replace('L',output_info['irealization']))
-        jfilename = jfilename.replace('field', output_info['field'])
-        output_info['pathout_field'] = os.path.join(output_info['pathout_dir'], jfilename)    
-        hdata.file_verification(output_info['pathout'],output_info['filename'],str(jsim))
-        cxft.savefits(data_=ifield_data, params_=output_info, save_mixmatrix=True, S_mixmatrix=Xr['mixmatrix'])
-    
+    if params_fits['save_format']=='h5':
+        _remove_stale(output_info['pathout_dir'], 'fits')
+        hdata.save_rec_h5(os.path.join(output_info['pathout_dir'], hdata.REC_H5),
+                          rec   = {'extHI'    : Xr['reconstruction']['21cm'],
+                                   'extFG'    : Xr['reconstruction']['foregrounds'],
+                                   'mixmatrix': Xr['mixmatrix'],
+                                   'nu'       : nu_edges},
+                          attrs = dict(rec_attrs, realization=output_info['irealization']),
+                          map_dtype = params_fits['map_dtype'])
+    else:
+        _remove_stale(output_info['pathout_dir'], 'h5')
+        for ifield_name, ifield_data in zip(hdata.REC_KEYS,
+                                            [Xr['reconstruction']['21cm'],
+                                             Xr['reconstruction']['foregrounds'],
+                                             Xr['mixmatrix']]):
+            output_info['field'] = ifield_name
+            jfilename = output_info['filename'].replace('L', output_info['irealization'])
+            jfilename = jfilename.replace('field', output_info['field'])
+            output_info['pathout_field'] = os.path.join(output_info['pathout_dir'], jfilename)
+            cxft.savefits(data_=ifield_data, params_=output_info, save_mixmatrix=True, S_mixmatrix=Xr['mixmatrix'])  
+    del Mhi, X, Xr        
     print()
 
 

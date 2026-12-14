@@ -32,7 +32,7 @@ elif sys.version_info[0]==3:
 
 #PATH2SCRIPTfiles
 #PATH=os.getcwd()
-PATH='/data/AMARINS/LSSxHI-CODES/scripts'
+PATH = os.path.dirname(os.path.abspath(__file__))#'/data/AMARINS/LSSxHI-CODES/scripts'
 ###################################################################
 # This part is for extracting information from parameters.ini file
 ###################################################################
@@ -51,6 +51,7 @@ nrealizations = config.getint(    "dataset","nrealizations")
 lmax          = config.getint(    "dataset","lmax")
 mask_used     = config.getboolean("dataset","mask_used" )
 ns            = config.getint(    "dataset","ns" )
+bins          = config.get(       "dataset","bins", fallback="all")
 
 #######
 #binning
@@ -66,6 +67,8 @@ filepath_field2 = config.get("PATH","filepath_field2")
 filepath_cross  = config.get("PATH","filepath_cross" )
 #sims
 dirpath_sims      = config.get("PATH","dirpath_sims" )
+prefix_sims       = config.get("PATH","prefix_sims", fallback="")
+suffix_sims       = config.get("PATH","suffix_sims", fallback="")
 #estimated
 dirpath_estimated = config.get("PATH","dirpath_estimated" )
 #foreground
@@ -117,7 +120,7 @@ alpha_cx     = config.getboolean("cross","alpha_cx")
 parser = argparse.ArgumentParser(description='Modify by the command terminal parameters in {} file'.format(INI))
 ######
 #General
-parser.add_argument('--verbose', action = 'store', dest = 'verbose', default = verbose, help = '')
+parser.add_argument('--verbose', action = 'store', dest = 'verbose', default = verbose, help = '',type=hdata.str2bool)
 parser.add_argument('--project', action = 'store', dest = 'project', default = project, help = '')
 parser.add_argument('--prefix' , action = 'store', dest = 'prefix' , default = prefix , help = '')
 ######
@@ -126,6 +129,7 @@ parser.add_argument('--nrealizations', action = 'store', dest = 'nrealizations',
 parser.add_argument('--lmax'         , action = 'store', dest = 'lmax'         , default = lmax         , help = '')
 parser.add_argument('--mask_used'    , action = 'store', dest = 'mask_used'    , default = mask_used    , help = '')
 parser.add_argument('--ns'           , action = 'store', dest = 'ns'           , default = ns           , help = '')
+parser.add_argument('--bins'         , action = 'store', dest = 'bins'         , default = bins         , help = 'galaxy bins: all, or e.g. 0to3,5')
 ######
 #PATH
 #theory
@@ -134,6 +138,8 @@ parser.add_argument('--filepath_field2'     , action = 'store', dest = 'filepath
 parser.add_argument('--filepath_cross'      , action = 'store', dest = 'filepath_cross'      , default = filepath_cross      , help = '')
 #sims
 parser.add_argument('--dirpath_sims'        , action = 'store', dest = 'dirpath_sims'        , default = dirpath_sims        , help = '')
+parser.add_argument('--prefix_sims'         , action = 'store', dest = 'prefix_sims'         , default = prefix_sims, help = '')
+parser.add_argument('--suffix_sims'         , action = 'store', dest = 'suffix_sims'         , default = suffix_sims, help = '')
 #estimated
 parser.add_argument('--dirpath_estimated'   , action = 'store', dest = 'dirpath_estimated'   , default = dirpath_estimated   , help = '')
 #foregrounds
@@ -191,6 +197,7 @@ nrealizations = int( arguments.nrealizations)
 lmax          = int( arguments.lmax)
 mask_used     = bool(arguments.mask_used)
 ns            = int( arguments.ns)
+bins          = str( arguments.bins)
 #########
 #PATH
 #theory
@@ -199,6 +206,8 @@ filepath_field2 = str(arguments.filepath_field2)
 filepath_cross  = str(arguments.filepath_cross)
 #sims
 dirpath_sims = str(arguments.dirpath_sims)
+prefix_sims  = str(arguments.prefix_sims) or None   # '' -> None
+suffix_sims  = str(arguments.suffix_sims) or None
 #estimated
 dirpath_estimated = str(arguments.dirpath_estimated)
 #foregrounds
@@ -247,12 +256,20 @@ dirpath_estimated = os.path.join(dirpath_estimated, "ns{}".format(ns))
 dirpath_output    = os.path.join(dirpath_output, "ns{}".format(ns))
 #####################################################################################################################################################################
 #####################################################################################################################################################################
-params_general = {'project':project, 'verbose':verbose,'prefix':prefix, 'nreals':nrealizations, 'lmax': lmax, 'mask_used': mask_used, 
-                  'ns':ns}#, 'use_namaster':use_namaster, 'binning_l':binning_l, 'del_l':del_l}
+params_general = {'project'  :project, 
+                  'verbose'  :verbose,
+                  'prefix'   :prefix, 
+                  'nreals'   :nrealizations, 
+                  'lmax'     :lmax, 
+                  'mask_used':mask_used, 
+                  'bins_arg' :bins,
+                  'ns'       :ns}#, 'use_namaster':use_namaster, 'binning_l':binning_l, 'del_l':del_l}
 
-params_path = {'dirpath_field1':filepath_field1,     'dirpath_field2':filepath_field2, 'dirpath_cross':filepath_cross,
-               'dirpath_sims'  :dirpath_sims,        'dirpath_rec':dirpath_estimated, 
-               'dirpath_fg'    :dirpath_foregrounds, 'filename_fg':filename_foregrounds, 
+params_path = {'dirpath_field1':filepath_field1,     'dirpath_field2':filepath_field2, 
+               'dirpath_cross' :filepath_cross,
+               'dirpath_sims'  :dirpath_sims,        'dirpath_rec'  :dirpath_estimated, 
+               'prefix_sims'   :prefix_sims,         'suffix_sims'  :suffix_sims,
+               'dirpath_fg'    :dirpath_foregrounds, 'filename_fg'  :filename_foregrounds, 
                'dirpath_mask'  :dirpath_mask,        'filename_mask':filename_mask,
                'dirpath_output':dirpath_output}
 
@@ -269,8 +286,8 @@ params_flags = {'cl_field1_th' :cl_field1_th,  'cl_field2_th' :cl_field2_th,
                 'alpha_field1':alpha_field1, 'alpha_fg':alpha_fg, 'alpha_cx':alpha_cx
                }
 if params_general['prefix']=="":params_general['prefix']=None
-del project, prefix, nrealizations, lmax, mask_used, ns#, use_namaster, binning_l, del_l
-del filepath_field1, filepath_field2, filepath_cross, dirpath_sims, dirpath_estimated
+del project, prefix, nrealizations, lmax, mask_used, ns, bins#, use_namaster, binning_l, del_l
+del filepath_field1, filepath_field2, filepath_cross, dirpath_sims, dirpath_estimated, prefix_sims, suffix_sims
 del dirpath_foregrounds, dirpath_mask, dirpath_output, filename_foregrounds, filename_mask
 del cl_field1_th, cl_field2_th
 del cl_field1_sim, cl_field2_sim, cl_fg_sim
@@ -295,21 +312,56 @@ if params_general['verbose']:
 cxfs.verification_dir(dirname="", path=params_path['dirpath_output'], clear=False, verbose=False)
 _clear_=False
 
+#################
+#### simulation names: taken from the FG-removal folder, numeric order
+if params_general['verbose']:
+    print('Loading the simulation names to be used...')
+params_path['sim_names'] = hdata.sorted_sim_names(params_path['dirpath_rec'], params_general['nreals'])
+
+#### galaxy bins (field2): read from the first simulation (txt or h5)
+params_path['sim_kwargs'] = {'prefix':params_path['prefix_sims'],
+                             'suffix':params_path['suffix_sims']}
+_sim0_   = os.path.join(params_path['dirpath_sims'], params_path['sim_names'][0])
+bins_all = hdata.sim_bins(_sim0_, **params_path['sim_kwargs'])
+if params_general['bins_arg'].strip().lower()=='all':
+    params_general['bins'] = bins_all
+elif bins_all==[None]:
+    raise ValueError('{}: single unlabelled galaxy bin; use bins = all'.format(params_path['dirpath_sims']))
+else:
+    params_general['bins'] = hdata.parse_bins(params_general['bins_arg'], max(bins_all)+1)
+    hdata._bin_index(bins_all, params_general['bins']) # raises if a bin is not in the sims
+    
+params_general['multi_bin'] = len(bins_all)>1
+params_general['nbins']     = len(params_general['bins'])
+bins_lbl = None if params_general['bins']==[None] else params_general['bins']  # what the readers expect
+if params_general['verbose']:
+    print('Simulations: {} format, galaxy bins {}'.format(hdata.sim_format(_sim0_, **params_path['sim_kwargs']),
+                                                           params_general['bins']))
+del _sim0_, bins_all
+#################
+
 if params_general['verbose']:
     #print('\n------------------------------------------------------------------')
     print('Loading the APS theoretically simulated...')
     #print('------------------------------------------------------------------\n')
-clf1 = np.loadtxt(params_path['dirpath_field1']).T[1:,:]
-clf2 = np.loadtxt(params_path['dirpath_field2']).T[1:,:]
-clcx = np.loadtxt(params_path['dirpath_cross' ]).T[1:,:] 
+# txt or h5; for h5 blocks (HIxHI, COUNTxCOUNT) the auto spectra are the diagonal
+# '{b}' in a path means one file per galaxy bin
+clf1, ellf1 = hdata.load_theory_auto( params_path['dirpath_field1'])
+clf2, ellf2 = hdata.load_theory_auto( params_path['dirpath_field2'], bins=bins_lbl)
+clcx, _     = hdata.load_theory_cross(params_path['dirpath_cross' ], bins=bins_lbl)  # (nbins, nch, nell)
 
 
-for jflag,clf in zip(['cl_field1_th', 'cl_field2_th'], [clf1,clf2]):
-        params_path['dirpath_output_theory'] = cxfs.verification_dir(dirname='theory', path=params_path['dirpath_output'], clear=False, verbose=False)
-        cxfs.savedata_from_dict(Cl_=np.vstack(( np.arange(clf.shape[1]), clf )),  
-                                filename=jflag, path=params_path['dirpath_output_theory'], 
-                                prefix=params_general['prefix'], clear=False)
-        del jflag, clf
+for jflag,clf,ellf in zip(['cl_field1_th', 'cl_field2_th'], [clf1,clf2], [ellf1,ellf2]):
+        params_path['dirpath_output_theory'] = cxfs.verification_dir(dirname='theory',
+                                                                     path=params_path['dirpath_output'],
+                                                                     clear=False, verbose=False)
+        cxfs.savedata_from_dict(Cl_=np.vstack(( ellf, clf )),
+                                filename=jflag, 
+                                path=params_path['dirpath_output_theory'],
+                                prefix=params_general['prefix'], 
+                                clear=False)
+        del jflag, clf, ellf
+del ellf1, ellf2
 
 
 if params_general['verbose']:
@@ -329,20 +381,7 @@ del MASK,MFG
 params_general['nside']=hp.get_nside(params_vars['map_fg_sim'][1])
 params_general['npix' ]=hp.get_map_size(params_vars['map_fg_sim'][1])
 params_general['nch'  ]=int(clf1.shape[0])
-del clf1, clf2  #jflag.replace('_field_','hi')
-#### loading the simulation names to be used
-if params_general['verbose']:
-    #print('\n------------------------------------------------------------------')
-    print('Loading the simulation names to be used...')
-    #print('------------------------------------------------------------------\n')
-sim_names = np.array([])
-for jname in os.listdir(params_path['dirpath_rec' ]):
-    if 'sim' in jname:
-        jnum = int(jname.split('sim')[1])
-        sim_names = np.hstack(( sim_names , jnum ))
-sim_names = np.array([ 'sim{}'.format(jsim) for jsim in np.asarray(np.sort(sim_names), dtype=int) ])
-params_path['sim_names'] = sim_names[:params_general['nreals']]
-del sim_names, jnum,jname
+del clf1, clf2, clcx  #jflag.replace('_field_','hi')
 
 ###############################
 ### PART1
@@ -352,21 +391,14 @@ if params_flags['cl_field1_lkg'] or params_flags['cl_cx_field1_fg_sim_sim'] or p
     if params_general['verbose']:
         print('\n------------------------------------------------------------------')
         print('Loading alm coeficients of Field1 simulated...')    
-    for j,jsim in enumerate(params_path['sim_names']):
-        alm_hi_sim_imag = np.loadtxt(os.path.join(params_path['dirpath_sims' ],jsim, 'alm_hi_sim_imag.txt'))[:,2:].T
-        alm_hi_sim_real = np.loadtxt(os.path.join(params_path['dirpath_sims' ],jsim, 'alm_hi_sim_real.txt'))[:,2:].T    
-        for jj in range(params_general['nch']):
-            if not jj:
-                alm_hi_sim = np.array([complex(jreal,jcompl) for (jreal,jcompl) in zip(alm_hi_sim_imag[jj], alm_hi_sim_imag[jj])])
-                alm_hi_sim = np.ascontiguousarray(alm_hi_sim)
-            else:
-                alm_hi_sim = np.vstack(( alm_hi_sim, np.ascontiguousarray(np.array([complex(jreal,jcompl) for (jreal,jcompl) in zip(alm_hi_sim_imag[jj], alm_hi_sim_imag[jj])])) ))
-        del alm_hi_sim_imag, alm_hi_sim_real
-        alm_hi_sim_nreals = alm_hi_sim.flatten() if not j else np.vstack(( alm_hi_sim_nreals, alm_hi_sim.flatten() ))
-        params_vars['alm_field1_sim_matrix'] = alm_hi_sim_nreals
-    del alm_hi_sim,jsim,alm_hi_sim_nreals
+    jkey = 'alm_hi_sim'
+    params_vars['alm_field1_sim_matrix'] = np.vstack([ hdata.load_jsim(jsim           = jsim, 
+                                                                       keys           = [jkey], 
+                                                                       params_general = params_general, 
+                                                                       params_path    = params_path)[jkey].flatten()
+                                                       for jsim in params_path['sim_names'] ])    
     if params_general['verbose']: print('Loaded {0:d} sims of field1: {1:.4f} seg'.format(params_general['nreals'], time.time()-timej)) 
-    del timej
+    del timej, jkey
 
 
 if params_flags['cl_cx_field2_fg_sim_sim'] or params_flags['cl_cx_field2_fg_sim_lkg'] or params_flags['cl_cx_field1_field2_rec_sim'] \
@@ -375,17 +407,14 @@ if params_flags['cl_cx_field2_fg_sim_sim'] or params_flags['cl_cx_field2_fg_sim_
     if params_general['verbose']:
         print('\n------------------------------------------------------------------')
         print('Loading alm coeficients of Field2 simulated...')       
-    for j,jsim in enumerate(params_path['sim_names']):
-        alm_kp_sim_imag = np.loadtxt(os.path.join(params_path['dirpath_sims' ],jsim, 'alm_kappa_sim_imag.txt')).T[2]
-        alm_kp_sim_real = np.loadtxt(os.path.join(params_path['dirpath_sims' ],jsim, 'alm_kappa_sim_real.txt')).T[2]
-        alm_kp_sim = np.array([complex(jreal,jcompl) for (jreal,jcompl) in zip(alm_kp_sim_real, alm_kp_sim_imag)])
-        alm_kp_sim = np.ascontiguousarray(alm_kp_sim)
-        del alm_kp_sim_imag, alm_kp_sim_real
-        alm_kp_sim_nreals = alm_kp_sim if not j else np.vstack(( alm_kp_sim_nreals, alm_kp_sim ))
-        params_vars['alm_field2_sim_matrix'] = alm_kp_sim_nreals
-    del alm_kp_sim,jsim
+    jkey = 'alm_kappa_sim'    
+    params_vars['alm_field2_sim_matrix'] = np.stack([ hdata.load_jsim(jsim=jsim, 
+                                                                      keys=[jkey],
+                                                                      params_general = params_general, 
+                                                                      params_path    = params_path)[jkey]
+                                                      for jsim in params_path['sim_names'] ])    
     if params_general['verbose']: print('Loaded {0:d} sims of field2: {1:.4f} seg'.format(params_general['nreals'], time.time()-timej)) 
-    del timej
+    del timej,jkey
 
 if params_flags['cl_cx_field1_fg_sim_sim'] or params_flags['cl_cx_field1_fg_lkg_sim'] or \
    params_flags['cl_cx_field2_fg_sim_sim']:
@@ -407,11 +436,13 @@ if params_flags['cl_field1_sim']:
         print('\n------------------------------------------------------------------')
         print('Saving {} ...'.format('cl_field1_sim')) 
     for j,jsim in enumerate(params_path['sim_names']):
-        cl_hi_jsim = np.loadtxt(os.path.join(params_path['dirpath_sims' ],jsim, 'cl_hi_sim.txt')).T #[l, CL]
+        _d_       = hdata.load_jsim(jsim, ['cl_hi_sim'],params_general, params_path)
+        cl_hi_jsim = np.vstack(( _d_['ell'], _d_['cl_hi_sim'] )) #[l, CL]
+        del _d_
+
         params_path['dirpath_output_simulations'] = cxfs.verification_dir(dirname='simulations', path=params_path['dirpath_output'], clear=False, verbose=False)
         params_path['dirpath_output_jsim']        = cxfs.verification_dir(dirname=jsim, path=params_path['dirpath_output_simulations'], clear=False, verbose=False)
-        cxfs.savedata_from_dict(Cl_=cl_hi_jsim, filename='cl_field1_sim', path=params_path['dirpath_output_jsim'], 
-                                prefix=params_general['prefix'], clear=False)
+        cxfs.savedata_from_dict(Cl_=cl_hi_jsim, filename='cl_field1_sim', path=params_path['dirpath_output_jsim'], prefix=params_general['prefix'], clear=False)
         params_vars['cl_field1_sim_matrix'] = cl_hi_jsim[1:,:].flatten() if not j else np.vstack(( params_vars['cl_field1_sim_matrix'], cl_hi_jsim[1:,:].flatten() ))            
         if params_general['verbose']: print('Saved ({}) at: {}'.format(jsim, params_path['dirpath_output_jsim'])) 
         del j,jsim,cl_hi_jsim,params_path['dirpath_output_jsim']
@@ -432,16 +463,17 @@ if params_flags['cl_field2_sim']:
         print('\n------------------------------------------------------------------')
         print('Saving {} ...'.format('cl_field2_sim'))     
     for j,jsim in enumerate(params_path['sim_names']):
-        cl_kp_jsim = np.loadtxt(os.path.join(params_path['dirpath_sims' ],jsim, 'cl_kappa_sim.txt')).T #[l, CL]
+        _d_        = hdata.load_jsim(jsim, ['cl_kappa_sim'],params_general, params_path)
+        cl_kp_jsim = np.vstack(( _d_['ell'], _d_['cl_kappa_sim'] )) #[l, CL_bin1..binN]
+        del _d_
         params_path['dirpath_output_simulations'] = cxfs.verification_dir(dirname='simulations', path=params_path['dirpath_output'], clear=False, verbose=False)
         params_path['dirpath_output_jsim']        = cxfs.verification_dir(dirname=jsim, path=params_path['dirpath_output_simulations'], clear=False, verbose=False)
-        cxfs.savedata_from_dict(Cl_=cl_kp_jsim, filename='cl_field2_sim', path=params_path['dirpath_output_jsim'], 
-                                 prefix=params_general['prefix'], clear=False)
-        params_vars['cl_field2_sim_matrix'] = cl_kp_jsim[1:,:] if not j else np.vstack(( params_vars['cl_field2_sim_matrix'], cl_kp_jsim[1:,:] ))            
+        cxfs.savedata_from_dict(Cl_=cl_kp_jsim, filename='cl_field2_sim', path=params_path['dirpath_output_jsim'], prefix=params_general['prefix'], clear=False)
+        params_vars['cl_field2_sim_matrix'] = cl_kp_jsim[1:,:].flatten() if not j else np.vstack(( params_vars['cl_field2_sim_matrix'], cl_kp_jsim[1:,:].flatten() ))            
         if params_general['verbose']: print('Saved ({}) at: {}'.format(jsim, params_path['dirpath_output_jsim'])) 
         del j,jsim,cl_kp_jsim,params_path['dirpath_output_jsim']            
-    params_vars['cl_field2_sim_mean']  = np.average(params_vars['cl_field2_sim_matrix'],axis=0)
-    params_vars['cl_field2_sim_mean']  = np.vstack(( np.arange(params_vars['cl_field2_sim_mean'].size), params_vars['cl_field2_sim_mean'] ))
+    params_vars['cl_field2_sim_mean']  = np.average(np.atleast_2d(params_vars['cl_field2_sim_matrix']),axis=0).reshape(params_general['nbins'],-1)
+    params_vars['cl_field2_sim_mean']  = np.vstack(( np.arange(params_vars['cl_field2_sim_mean'].shape[1]), params_vars['cl_field2_sim_mean'] ))
     params_path['dirpath_output_mean'] = cxfs.verification_dir(dirname='mean', path=params_path['dirpath_output_simulations'], clear=False, verbose=False)    
     cxfs.savedata_from_dict(Cl_=params_vars['cl_field2_sim_mean'], filename='cl_field2_sim_mean', path=params_path['dirpath_output_mean'], 
                             prefix=params_general['prefix'], clear=False)   
@@ -449,32 +481,37 @@ if params_flags['cl_field2_sim']:
     if params_general['verbose']: print('Processing time: {0:.4f} seg'.format(time.time()-timej))         
     del params_path['dirpath_output_mean'], params_vars['cl_field2_sim_matrix'], params_vars['cl_field2_sim_mean'], timej
 
-    
 if params_flags['cl_cx_field1_field2_sim_sim']:
-    timej  = time.time()    
-    if params_general['verbose']: 
+    timej  = time.time()
+    if params_general['verbose']:
         print('\n------------------------------------------------------------------')
-        print('Saving {} ...'.format('cl_cx_field1_field2_sim_sim'))       
+        print('Saving {} ...'.format('cl_cx_field1_field2_sim_sim'))
+    params_path['dirpath_output_simulations'] = cxfs.verification_dir(dirname='simulations', path=params_path['dirpath_output'], clear=False, verbose=False)
+    cl_list_ = []
     for j,jsim in enumerate(params_path['sim_names']):
-        cl_cx_jsim = np.loadtxt(os.path.join(params_path['dirpath_sims' ],jsim, 'cl_cross_sim.txt')).T #[l, CL]
-        params_path['dirpath_output_simulations'] = cxfs.verification_dir(dirname='simulations', path=params_path['dirpath_output'], clear=False, verbose=False)
-        params_path['dirpath_output_jsim']        = cxfs.verification_dir(dirname=jsim, path=params_path['dirpath_output_simulations'], clear=False, verbose=False)
-        cxfs.savedata_from_dict(Cl_=cl_cx_jsim, filename='cl_cx_field1_field2_sim_sim', path=params_path['dirpath_output_jsim'], 
-                                prefix=params_general['prefix'], clear=False)
-        params_vars['cl_cx_field1_field2_sim_sim_matrix'] = cl_cx_jsim[1:,:].flatten() if not j else np.vstack(( params_vars['cl_cx_field1_field2_sim_sim_matrix'], cl_cx_jsim[1:,:].flatten() ))            
-        if params_general['verbose']: print('Saved ({}) at: {}'.format(jsim, params_path['dirpath_output_jsim']))         
-        del j,jsim,cl_cx_jsim,params_path['dirpath_output_jsim']            
-    params_vars['cl_cx_field1_field2_sim_sim_mean'] = np.average(params_vars['cl_cx_field1_field2_sim_sim_matrix'],axis=0).reshape(params_general['nch'],-1)
-    params_vars['cl_cx_field1_field2_sim_sim_mean'] = np.vstack(( np.arange(params_vars['cl_cx_field1_field2_sim_sim_mean'].shape[1]), params_vars['cl_cx_field1_field2_sim_sim_mean'] ))
-    params_path['dirpath_output_mean']              = cxfs.verification_dir(dirname='mean', path=params_path['dirpath_output_simulations'], clear=False, verbose=False)
-    cxfs.savedata_from_dict(Cl_=params_vars['cl_cx_field1_field2_sim_sim_mean'], filename='cl_cx_field1_field2_sim_sim_mean', path=params_path['dirpath_output_mean'], 
-                            prefix=params_general['prefix'], clear=False)           
-    #if params_flags['alpha_cx']: params_vars['cl_cx_sim_matrix'] = cl_cx_sim_matrix
-    if params_general['verbose']: print('Saved (mean) at: {}'.format(params_path['dirpath_output_mean']))     
-    if not params_flags['alpha_cx']: params_vars['cl_cx_field1_field2_sim_sim_matrix']
-    if params_general['verbose']: print('Processing time: {0:.4f} seg'.format(time.time()-timej))         
-    del params_path['dirpath_output_mean'],params_vars['cl_cx_field1_field2_sim_sim_mean'], timej
-
+        _d_ = hdata.load_jsim(jsim, ['cl_cross_sim'],params_general, params_path) # [cl_cross_sim]=(nbins, nch, nell)
+        params_path['dirpath_output_jsim']   = cxfs.verification_dir(dirname=jsim, path=params_path['dirpath_output_simulations'], clear=False, verbose=False)
+        for ib,gb in enumerate(params_general['bins']):
+            cxfs.savedata_from_dict(Cl_      = np.vstack(( _d_['ell'], _d_['cl_cross_sim'][ib] )),
+                                    filename = 'cl_cx_field1_field2_sim_sim'+hdata.bin_tag(gb, params_general), 
+                                    path     = params_path['dirpath_output_jsim'],
+                                    prefix   = params_general['prefix'], clear=False)
+        cl_list_.append(_d_['cl_cross_sim'])
+        if params_general['verbose']: print('Saved ({}) at: {}'.format(jsim, params_path['dirpath_output_jsim']))
+        del j,jsim,_d_,params_path['dirpath_output_jsim']
+    params_vars['cl_cx_field1_field2_sim_sim_matrix'] = np.asarray(cl_list_) # (nreals, nbins, nch, nell)
+    _mean_ = params_vars['cl_cx_field1_field2_sim_sim_matrix'].mean(axis=0)# (nbins, nch, nell)
+    params_path['dirpath_output_mean']   = cxfs.verification_dir(dirname='mean', path=params_path['dirpath_output_simulations'], clear=False, verbose=False)
+    for ib,gb in enumerate(params_general['bins']):
+        cxfs.savedata_from_dict(Cl_      = np.vstack(( np.arange(_mean_.shape[-1]), _mean_[ib] )),
+                                filename = 'cl_cx_field1_field2_sim_sim_mean'+hdata.bin_tag(gb, params_general), 
+                                path     = params_path['dirpath_output_mean'],
+                                prefix   = params_general['prefix'], clear=False)
+    if params_general['verbose']: print('Saved (mean) at: {}'.format(params_path['dirpath_output_mean']))
+    if not params_flags['alpha_cx']: del params_vars['cl_cx_field1_field2_sim_sim_matrix']
+    if params_general['verbose']: print('Processing time: {0:.4f} seg'.format(time.time()-timej))
+    del params_path['dirpath_output_mean'], cl_list_, _mean_, timej    
+#[477]
 
 if params_flags['cl_fg_sim']:
     timej  = time.time()    
@@ -521,29 +558,37 @@ if params_flags['cl_cx_field1_fg_sim_sim']:
 
 
 if params_flags['cl_cx_field2_fg_sim_sim']:
-    timej  = time.time()   
-    if params_general['verbose']: 
+    timej  = time.time()
+    if params_general['verbose']:
         print('\n------------------------------------------------------------------')
-        print('Saving {} ...'.format('cl_cx_field1_fg_sim_sim'))     
+        print('Saving {} ...'.format('cl_cx_field2_fg_sim_sim'))
+    _alm_fg_ = params_vars['alm_fg_sim_matrix'].reshape(params_general['nch'],-1)
+    params_path['dirpath_output_cross'] = cxfs.verification_dir(dirname='cross', path=params_path['dirpath_output'], clear=False, verbose=False)
+    cl_list_ = []
     for j,jsim in enumerate(params_path['sim_names']):
-        _alm_f2_j_ = params_vars['alm_field2_sim_matrix'][j]
-        _alm_fg_   = params_vars['alm_fg_sim_matrix'    ].reshape(params_general['nch'],-1)
-        _cx_ = np.array([ hp.alm2cl(alms1=_alm_f2_j_, alms2=_alm_fg_[jch]) for jch in range(params_general['nch']) ]) 
-        params_path['dirpath_output_cross'] = cxfs.verification_dir(dirname='cross', path=params_path['dirpath_output'], clear=False, verbose=False)
+        # (nbins, nch, nell): galaxy bin ib x FG channel jch
+        _cx_ = np.array([[ hp.alm2cl(alms1=params_vars['alm_field2_sim_matrix'][j,ib], alms2=_alm_fg_[jch])
+                           for jch in range(params_general['nch'  ]) ] 
+                           for ib  in range(params_general['nbins']) ])
         params_path['dirpath_output_jcross'] = cxfs.verification_dir(dirname=jsim, path=params_path['dirpath_output_cross'], clear=False, verbose=False)
-        cxfs.savedata_from_dict(Cl_=np.vstack(( np.arange(_cx_.shape[1]), _cx_ )), filename='cl_cx_field2_fg_sim_sim', path=params_path['dirpath_output_jcross'], 
-                                prefix=params_general['prefix'], clear=False)        
-        params_vars['cl_cx_field2_fg_sim_sim_matrix'] = _cx_.flatten() if not j else np.vstack(( params_vars['cl_cx_field2_fg_sim_sim_matrix'],_cx_.flatten() ))
-        if params_general['verbose']: print('Saved ({}) at: {}'.format(jsim, params_path['dirpath_output_jcross'])) 
-        del _alm_f2_j_, _alm_fg_,jsim,j,_cx_
-    params_vars['cl_cx_field2_fg_sim_sim_mean'] = np.average(params_vars['cl_cx_field2_fg_sim_sim_matrix'],axis=0).reshape(params_general['nch'],-1)
-    params_vars['cl_cx_field2_fg_sim_sim_mean'] = np.vstack(( np.arange(params_vars['cl_cx_field2_fg_sim_sim_mean'].shape[1]), params_vars['cl_cx_field2_fg_sim_sim_mean'] ))
-    params_path['dirpath_output_mean'] = cxfs.verification_dir(dirname='mean', path=params_path['dirpath_output_cross'], clear=False, verbose=False)
-    cxfs.savedata_from_dict(Cl_=params_vars['cl_cx_field2_fg_sim_sim_mean'], filename='cl_cx_field2_fg_sim_sim_mean', path=params_path['dirpath_output_mean'], 
-                            prefix=params_general['prefix'], clear=False)                   
-    if params_general['verbose']: print('Saved (mean) at: {}'.format(params_path['dirpath_output_mean'])) 
-    if params_general['verbose']: print('Processing time: {0:.4f} seg'.format(time.time()-timej))           
-    del params_vars['cl_cx_field2_fg_sim_sim_matrix'],params_vars['cl_cx_field2_fg_sim_sim_mean']
+        for ib,gb in enumerate(params_general['bins']):
+            cxfs.savedata_from_dict(Cl_      = np.vstack(( np.arange(_cx_.shape[-1]), _cx_[ib] )),
+                                    filename = 'cl_cx_field2_fg_sim_sim'+hdata.bin_tag(gb, params_general), 
+                                    path     = params_path['dirpath_output_jcross'],
+                                    prefix   = params_general['prefix'], clear=False)
+        cl_list_.append(_cx_)
+        if params_general['verbose']: print('Saved ({}) at: {}'.format(jsim, params_path['dirpath_output_jcross']))
+        del jsim,j,_cx_
+    _mean_ = np.asarray(cl_list_).mean(axis=0)
+    params_path['dirpath_output_mean']   = cxfs.verification_dir(dirname='mean', path=params_path['dirpath_output_cross'], clear=False, verbose=False)
+    for ib,gb in enumerate(params_general['bins']):
+        cxfs.savedata_from_dict(Cl_      = np.vstack(( np.arange(_mean_.shape[-1]), _mean_[ib] )),
+                                filename ='cl_cx_field2_fg_sim_sim_mean'+hdata.bin_tag(gb, params_general), 
+                                path     = params_path['dirpath_output_mean'],
+                                prefix   = params_general['prefix'], clear=False)
+    if params_general['verbose']: print('Saved (mean) at: {}'.format(params_path['dirpath_output_mean']))
+    if params_general['verbose']: print('Processing time: {0:.4f} seg'.format(time.time()-timej))
+    del _alm_fg_, cl_list_, _mean_, timej
 
 
 ###############################
@@ -556,17 +601,28 @@ if params_flags['cl_field1_rec'] or params_flags['cl_field1_lkg'] \
     or params_flags['cl_cx_field1_fg_lkg_sim'] or params_flags['cl_cx_field1_fg_lkg_lkg']\
     or params_flags['cl_cx_field1_field2_rec_sim'] or params_flags['cl_cx_field1_field2_lkg_sim']:
     
-    for j,jsim in enumerate(params_path['sim_names']):   
+    if params_flags['cl_cx_field1_field2_rec_sim']: params_vars['cl_cx_field1_field2_rec_sim_matrix'] = []
+    if params_flags['cl_cx_field1_field2_lkg_sim']: params_vars['cl_cx_field1_field2_lkg_sim_matrix'] = []
+    #flags
+    _need_rec_ = params_flags['cl_field1_rec'] \
+                 or params_flags['cl_cx_field1_fg_rec_rec'] \
+                 or params_flags['cl_cx_field1_field2_rec_sim']
+    _need_lkg_ = params_flags['cl_field1_lkg'] \
+                 or params_flags['cl_fg_lkg'] \
+                 or params_flags['filter_fg'] \
+                 or params_flags['cl_cx_field1_fg_lkg_sim'] \
+                 or params_flags['cl_cx_field1_fg_lkg_lkg'] \
+                 or params_flags['cl_cx_field1_field2_lkg_sim']
+    _rec_keys_ = (['extHI'] if _need_rec_ else []) \
+               + (['extFG'] if params_flags['cl_cx_field1_fg_rec_rec'] else []) \
+               + (['mixmatrix'] if _need_lkg_ else [])        
+    #
+    for j,jsim in enumerate(params_path['sim_names']):
         time_vec = np.array([0])
         params_path['dirpath_jrec'] = os.path.join(params_path['dirpath_rec'],jsim)
-        for jname in os.listdir(params_path['dirpath_jrec']):
-            if 'extHI'     in jname: jhifilename = jname
-            if 'extFG'     in jname: jfgfilename = jname
-            if 'mixmatrix' in jname: jmixname    = jname
-        _mp_ = hdata.getmap(dirpath_=params_path['dirpath_jrec'], filename_=jhifilename, healpix_readingformat=0, hdu=1)
-        if params_flags['cl_field1_rec'] or params_flags['cl_cx_field1_fg_rec_rec'] \
-           or params_flags['cl_cx_field1_field2_rec_sim']:
-            _alm_hi_rec_ = hp.map2alm(maps=_mp_,pol=False)
+        _rec_ = hdata.load_rec(params_path['dirpath_jrec'], keys=_rec_keys_)
+        if _need_rec_:
+            _alm_hi_rec_ = hp.map2alm(maps=_rec_['extHI'], pol=False)
             if params_flags['cl_field1_rec']:  
                 timej  = time.time()
                 _cx_  = np.vstack([hp.alm2cl(_alm_hi_rec_[jch]) for jch in range(params_general['nch'])])
@@ -582,8 +638,8 @@ if params_flags['cl_field1_rec'] or params_flags['cl_field1_lkg'] \
                 time_vec = np.hstack((time_vec,time.time()-timej))
                 del _cx_,timej
             if params_flags['cl_cx_field1_fg_rec_rec']:  
-                timej  = time.time()
-                _mfg_ = hdata.getmap(dirpath_=params_path['dirpath_jrec'], filename_=jfgfilename, healpix_readingformat=0, hdu=1)
+                timej = time.time()
+                _mfg_ = _rec_['extFG']
                 _alm_fg_rec_ = hp.map2alm(maps=_mfg_,pol=False)
                 _cx_  = np.vstack([hp.alm2cl(alms1=_alm_hi_rec_[jch],alms2=_alm_fg_rec_[jch]) for jch in range(params_general['nch'])])
                 params_path['dirpath_output_cross']  = cxfs.verification_dir(dirname='cross',    path=params_path['dirpath_output'], clear=False, verbose=False)
@@ -597,27 +653,29 @@ if params_flags['cl_field1_rec'] or params_flags['cl_field1_lkg'] \
                     params_vars['cl_cx_field1_fg_rec_rec_matrix'] = np.vstack(( params_vars['cl_cx_field1_fg_rec_rec_matrix'],dcopy(_cx_.flatten()) ))#_CX_3 = np.vstack(( _CX_3, dcopy(_cx_) ))                
                 time_vec = np.hstack((time_vec,time.time()-timej))
                 del _cx_,_mfg_,_alm_fg_rec_, timej
+
             if params_flags['cl_cx_field1_field2_rec_sim']:
-                timej  = time.time()
-                _cx_  = np.vstack([hp.alm2cl(alms1=_alm_hi_rec_[jch], alms2=params_vars['alm_field2_sim_matrix'][j]) for jch in range(params_general['nch'])])
+                timej = time.time()
+                # (nbins, nch, nell): recovered HI channel x simulated galaxy bin
+                _cx_  = np.array([[ hp.alm2cl(alms1=_alm_hi_rec_[jch], alms2=params_vars['alm_field2_sim_matrix'][j,ib])
+                                   for jch in range(params_general['nch'  ]) ] 
+                                   for ib  in range(params_general['nbins']) ])
                 params_path['dirpath_output_cross']  = cxfs.verification_dir(dirname='cross', path=params_path['dirpath_output']   , clear=False, verbose=False)
-                params_path['dirpath_output_jcross'] = cxfs.verification_dir(dirname=jsim, path=params_path['dirpath_output_cross'], clear=False, verbose=False)                    
-                cxfs.savedata_from_dict(Cl_=np.vstack(( np.arange(_cx_.shape[1]), _cx_ )), filename='cl_cx_field1_field2_rec_sim', path=params_path['dirpath_output_jcross'], 
-                                            prefix=params_general['prefix'], clear=False)                      
-                if params_general['verbose']: print('Saved ({}-{}) at: {}'.format(jsim, 'cl_cx_field1_field2_rec_sim', params_path['dirpath_output_jcross'])) #timer?
-                if not j: 
-                    params_vars['cl_cx_field1_field2_rec_sim_matrix'] = dcopy(_cx_.flatten())
-                else:
-                    params_vars['cl_cx_field1_field2_rec_sim_matrix'] = np.vstack(( params_vars['cl_cx_field1_field2_rec_sim_matrix'],dcopy(_cx_.flatten()) ))#_CX_3 = np.vstack(( _CX_3, dcopy(_cx_) ))                
+                params_path['dirpath_output_jcross'] = cxfs.verification_dir(dirname=jsim, path=params_path['dirpath_output_cross'], clear=False, verbose=False)
+                for ib,gb in enumerate(params_general['bins']):
+                    cxfs.savedata_from_dict(Cl_      = np.vstack(( np.arange(_cx_.shape[-1]), _cx_[ib] )),
+                                            filename = 'cl_cx_field1_field2_rec_sim'+hdata.bin_tag(gb, params_general), 
+                                            path     = params_path['dirpath_output_jcross'],
+                                            prefix   = params_general['prefix'], clear=False)
+                if params_general['verbose']: print('Saved ({}-{}) at: {}'.format(jsim, 'cl_cx_field1_field2_rec_sim', params_path['dirpath_output_jcross']))
+                params_vars['cl_cx_field1_field2_rec_sim_matrix'].append(_cx_)
                 time_vec = np.hstack((time_vec,time.time()-timej))
                 del _cx_,timej
             del _alm_hi_rec_
 
-        if params_flags['cl_field1_lkg'] or params_flags['cl_fg_lkg']\
-           or params_flags['filter_fg'] or params_flags['cl_cx_field1_fg_lkg_sim'] \
-           or params_flags['cl_cx_field1_fg_lkg_lkg'] or params_flags['cl_cx_field1_field2_lkg_sim']:
-            _A_  = hdata.getmap(dirpath_=params_path['dirpath_jrec'], filename_=jmixname, healpix_readingformat=0 , hdu=1)
-            _w_   = np.dot( np.linalg.inv(np.dot(_A_.T,_A_)), _A_.T)
+        if _need_lkg_:
+            _A_ = _rec_['mixmatrix']
+            _w_ = np.dot( np.linalg.inv(np.dot(_A_.T,_A_)), _A_.T)
             _w_ = np.dot(_A_,_w_)     
             hi_lkg_jsim = np.dot(_w_, hp.alm2map(alms=params_vars['alm_field1_sim_matrix'][j].reshape(params_general['nch'],-1), 
                                                  nside=params_general['nside'],pol=False))
@@ -644,19 +702,23 @@ if params_flags['cl_field1_rec'] or params_flags['cl_field1_lkg'] \
                 time_vec = np.hstack((time_vec,time.time()-timej))
                 del _cx_,timej     
             if params_flags['cl_cx_field1_field2_lkg_sim']:
-                timej  = time.time()             
-                _cx_  = np.vstack([ hp.alm2cl(alms1=alm_hi_lkg_jsim[jch], alms2=params_vars['alm_field2_sim_matrix'][j])  for jch in range(params_general['nch'])])
+                timej = time.time()
+                # (nbins, nch, nell): recovered HI channel x simulated galaxy bin
+                _cx_  = np.array([[ hp.alm2cl(alms1=alm_hi_lkg_jsim[jch], alms2=params_vars['alm_field2_sim_matrix'][j,ib])
+                                   for jch in range(params_general['nch'  ]) ] 
+                                   for ib  in range(params_general['nbins']) ])
                 params_path['dirpath_output_cross']  = cxfs.verification_dir(dirname='cross', path=params_path['dirpath_output']   , clear=False, verbose=False)
-                params_path['dirpath_output_jcross'] = cxfs.verification_dir(dirname=jsim, path=params_path['dirpath_output_cross'], clear=False, verbose=False)                    
-                cxfs.savedata_from_dict(Cl_=np.vstack(( np.arange(_cx_.shape[1]), _cx_ )), filename='cl_cx_field1_field2_lkg_sim', path=params_path['dirpath_output_jcross'], 
-                                        prefix=params_general['prefix'], clear=False)        
-                if params_general['verbose']: print('Saved ({}-{}) at: {}'.format(jsim, 'cl_cx_field1_field2_lkg_sim', params_path['dirpath_output_jcross'])) #timer?
-                if not j: 
-                    params_vars['cl_cx_field1_field2_lkg_sim_matrix'] = dcopy(_cx_.flatten())
-                else:
-                    params_vars['cl_cx_field1_field2_lkg_sim_matrix'] = np.vstack(( params_vars['cl_cx_field1_field2_lkg_sim_matrix'],dcopy(_cx_.flatten()) ))               
+                params_path['dirpath_output_jcross'] = cxfs.verification_dir(dirname=jsim, path=params_path['dirpath_output_cross'], clear=False, verbose=False)
+                for ib,gb in enumerate(params_general['bins']):
+                    cxfs.savedata_from_dict(Cl_      = np.vstack(( np.arange(_cx_.shape[-1]), _cx_[ib] )),
+                                            filename = 'cl_cx_field1_field2_lkg_sim'+hdata.bin_tag(gb, params_general), 
+                                            path     = params_path['dirpath_output_jcross'],
+                                            prefix   = params_general['prefix'], clear=False)
+                if params_general['verbose']: print('Saved ({}-{}) at: {}'.format(jsim, 'cl_cx_field1_field2_lkg_sim', params_path['dirpath_output_jcross']))
+                params_vars['cl_cx_field1_field2_lkg_sim_matrix'].append(_cx_)
                 time_vec = np.hstack((time_vec,time.time()-timej))
-                del _cx_, timej                                
+                del _cx_,timej
+            #del _alm_hi_rec_                              
             if params_flags['cl_cx_field1_fg_lkg_sim']:
                 timej  = time.time()                        
                 _cx_  = np.vstack([ hp.alm2cl(alms1=alm_hi_lkg_jsim[jch], alms2=params_vars['alm_fg_sim_matrix'].reshape(params_general['nch'],-1)[jch])  for jch in range(params_general['nch'])])                
@@ -700,11 +762,13 @@ if params_flags['cl_field1_rec'] or params_flags['cl_field1_lkg'] \
                     if params_general['verbose']: print('Saved ({}-{}) at    : {}'.format(jsim, 'cl_cx_field1_fg_lkg_lkg', params_path['dirpath_output_jcross'])) #timer?                                    
                     time_vec = np.hstack((time_vec,time.time()-timej))                                        
                     del _cx_                                     
-                del alm_fg_lkg_j
+                del alm_fg_lkg_j    
+            del alm_hi_lkg_jsim, _w_
         time_matrix = np.around(time_vec,decimals=4) if not j else np.vstack((time_matrix, np.around(time_vec,decimals=4)))
-        del jhifilename,jfgfilename,jname,jsim,j,jmixname,alm_hi_lkg_jsim,_w_
-if params_general['verbose']:print(np.around(np.average(time_matrix,axis=0),decimals=3)[1:])               
-if params_general['verbose']:print('Loop time: {0:.4f} seg'.format(time.time()-timeii)) 
+        del _rec_, jsim, j
+    del _need_rec_, _need_lkg_, _rec_keys_
+    if params_general['verbose']:print(np.around(np.average(time_matrix,axis=0),decimals=3)[1:])               
+    if params_general['verbose']:print('Loop time: {0:.4f} seg'.format(time.time()-timeii)) 
 del timeii
 
 ###############################
@@ -744,16 +808,18 @@ if params_flags['cl_cx_field1_fg_rec_rec']:
     del params_vars['cl_cx_field1_fg_rec_rec_mean'], params_vars['cl_cx_field1_fg_rec_rec_matrix']    
 
 if params_flags['cl_cx_field1_field2_rec_sim']:
-    params_vars['cl_cx_field1_field2_rec_sim_mean'] = np.vstack(( np.arange(int(params_vars['cl_cx_field1_field2_rec_sim_matrix'].shape[1]/params_general['nch'])), 
-                                                                  np.average(params_vars['cl_cx_field1_field2_rec_sim_matrix'], axis=0).reshape(params_general['nch'],-1) 
-                                                    ))
-    params_path['dirpath_output_cross'] = cxfs.verification_dir(dirname='cross', path=params_path['dirpath_output'], clear=False, verbose=False)
+    params_vars['cl_cx_field1_field2_rec_sim_matrix'] = np.asarray(params_vars['cl_cx_field1_field2_rec_sim_matrix'])  # (nreals, nbins, nch, nell)
+    _mean_ = params_vars['cl_cx_field1_field2_rec_sim_matrix'].mean(axis=0)
+    params_path['dirpath_output_cross'] = cxfs.verification_dir(dirname='cross', path=params_path['dirpath_output'      ], clear=False, verbose=False)
     params_path['dirpath_output_mean' ] = cxfs.verification_dir(dirname='mean',  path=params_path['dirpath_output_cross'], clear=False, verbose=False)
-    cxfs.savedata_from_dict(Cl_=params_vars['cl_cx_field1_field2_rec_sim_mean'], filename='cl_cx_field1_field2_rec_sim_mean', path=params_path['dirpath_output_mean'], 
-                            prefix=params_general['prefix'], clear=False)     
-    if params_general['verbose']: print('Saved ({}-{}) at: {}'.format('mean', 'cl_cx_field1_field2_rec_sim', params_path['dirpath_output_mean'])) #timer?                                            
+    for ib,gb in enumerate(params_general['bins']):
+        cxfs.savedata_from_dict(Cl_      = np.vstack(( np.arange(_mean_.shape[-1]), _mean_[ib] )),
+                                filename = 'cl_cx_field1_field2_rec_sim_mean'+hdata.bin_tag(gb, params_general), 
+                                path     = params_path['dirpath_output_mean'],
+                                prefix   = params_general['prefix'], clear=False)
+    if params_general['verbose']: print('Saved ({}-{}) at: {}'.format('mean', 'cl_cx_field1_field2_rec_sim', params_path['dirpath_output_mean']))
     if not params_flags['alpha_cx']: del params_vars['cl_cx_field1_field2_rec_sim_matrix']
-    del params_vars['cl_cx_field1_field2_rec_sim_mean']
+    del _mean_
 
 if params_flags['cl_field1_lkg']:
     params_vars['cl_field1_lkg_mean'] = np.vstack(( np.arange(int(params_vars['cl_field1_lkg_matrix'].shape[1]/params_general['nch'])), 
@@ -766,14 +832,18 @@ if params_flags['cl_field1_lkg']:
     del params_vars['cl_field1_lkg_matrix'],params_vars['cl_field1_lkg_mean']
 
 if params_flags['cl_cx_field1_field2_lkg_sim']:
-    params_vars['cl_cx_field1_field2_lkg_sim_mean'] = np.vstack(( np.arange(int(params_vars['cl_cx_field1_field2_lkg_sim_matrix'].shape[1]/params_general['nch'])), 
-                                                                  np.average(params_vars['cl_cx_field1_field2_lkg_sim_matrix'], axis=0).reshape(params_general['nch'],-1)  ))
-    params_path['dirpath_output_cross']= cxfs.verification_dir(dirname='cross', path=params_path['dirpath_output']      , clear=False, verbose=False)
-    params_path['dirpath_output_mean'] = cxfs.verification_dir(dirname='mean' , path=params_path['dirpath_output_cross'], clear=False, verbose=False)   
-    cxfs.savedata_from_dict(Cl_=params_vars['cl_cx_field1_field2_lkg_sim_mean'], filename='cl_cx_field1_field2_lkg_sim_mean', path=params_path['dirpath_output_mean'], 
-                            prefix=params_general['prefix'], clear=False)       
-    if params_general['verbose']: print('Saved ({}-{}) at: {}'.format('mean', 'cl_cx_field1_field2_lkg_sim', params_path['dirpath_output_mean'])) #timer?                                                    
-    del params_vars['cl_cx_field1_field2_lkg_sim_matrix'], params_vars['cl_cx_field1_field2_lkg_sim_mean']
+    params_vars['cl_cx_field1_field2_lkg_sim_matrix'] = np.asarray(params_vars['cl_cx_field1_field2_lkg_sim_matrix'])  # (nreals, nbins, nch, nell)
+    _mean_ = params_vars['cl_cx_field1_field2_lkg_sim_matrix'].mean(axis=0)
+    params_path['dirpath_output_cross'] = cxfs.verification_dir(dirname='cross', path=params_path['dirpath_output'      ], clear=False, verbose=False)
+    params_path['dirpath_output_mean' ] = cxfs.verification_dir(dirname='mean',  path=params_path['dirpath_output_cross'], clear=False, verbose=False)
+    for ib,gb in enumerate(params_general['bins']):
+        cxfs.savedata_from_dict(Cl_      = np.vstack(( np.arange(_mean_.shape[-1]), _mean_[ib] )),
+                                filename = 'cl_cx_field1_field2_lkg_sim_mean'+hdata.bin_tag(gb, params_general), 
+                                path     = params_path['dirpath_output_mean'],
+                                prefix   = params_general['prefix'], clear=False)
+    if params_general['verbose']: print('Saved ({}-{}) at: {}'.format('mean', 'cl_cx_field1_field2_lkg_sim', params_path['dirpath_output_mean']))
+    if not params_flags['alpha_cx']: del params_vars['cl_cx_field1_field2_lkg_sim_matrix']
+    del _mean_
 
 if params_flags['cl_cx_field1_fg_lkg_sim']:
     params_vars['cl_cx_field1_fg_lkg_sim_mean'] = np.vstack(( np.arange(int(params_vars['cl_cx_field1_fg_lkg_sim_matrix'].shape[1]/params_general['nch'])), 
@@ -818,9 +888,7 @@ if params_flags['cl_fg_rec']:
     params_path['dirpath_output_rec']   = cxfs.verification_dir(dirname='estimated', path=params_path['dirpath_output'], clear=False, verbose=False)
     for j,jsim in enumerate(params_path['sim_names']):
         params_path['dirpath_jrec'] = os.path.join(params_path['dirpath_rec'],jsim)
-        for jname in os.listdir(params_path['dirpath_jrec']):
-            if 'extFG'     in jname: jfgfilename = jname
-        _mfg_ = hdata.getmap(dirpath_=params_path['dirpath_jrec'], filename_=jfgfilename, healpix_readingformat=0, hdu=1)
+        _mfg_ = hdata.load_rec(params_path['dirpath_jrec'], keys=['extFG'])['extFG']
         _cx_  = np.vstack([ hp.anafast(map1=_mfg_[jch], pol=False)  for jch in range(params_general['nch'])]) 
         #params_path['dirpath_output_rec']  = cxfs.verification_dir(dirname='estimated', path=params_path['dirpath_output'], clear=False, verbose=False)
         params_path['dirpath_output_jrec'] = cxfs.verification_dir(dirname=jsim   , path=params_path['dirpath_output_rec'], clear=False, verbose=False)  
@@ -830,7 +898,7 @@ if params_flags['cl_fg_rec']:
         if not j: _CX_ = dcopy(_cx_.flatten())
         else:     _CX_ = np.vstack(( _CX_, dcopy(_cx_.flatten()) ))
         if params_general['verbose']: print('Saved ({}) at: {}'.format(jsim, params_path['dirpath_output_jrec'])) 
-        del _cx_, _mfg_, jname, jsim, j
+        del _cx_, _mfg_, jsim, j
     params_vars['cl_fg_rec_matrix'] = _CX_
     _CX_ = np.vstack(( np.arange(_CX_.shape[1]), _CX_ ))
     params_vars['cl_fg_rec_mean'] = np.vstack(( np.arange( params_vars['cl_fg_rec_matrix'].shape[1]), params_vars['cl_fg_rec_matrix'] ))
@@ -842,7 +910,8 @@ if params_flags['cl_fg_rec']:
     if params_general['verbose']: print('Processing time: {0:.4f} seg'.format(time.time()-timej))               
     del params_vars['cl_fg_rec_mean'], _CX_, params_path['dirpath_output_mean'], params_path['dirpath_output_rec']
 
-del params_vars['map_fg_sim'], params_vars['alm_field1_sim_matrix'], params_vars['alm_field2_sim_matrix'],params_vars['alm_fg_sim_matrix']
+for _k_ in ['map_fg_sim', 'alm_field1_sim_matrix', 'alm_field2_sim_matrix', 'alm_fg_sim_matrix']:
+    params_vars.pop(_k_, None)
 ###############################
 ### PART6
 if params_flags['alpha_field1']:
@@ -866,18 +935,22 @@ if params_flags['alpha_fg']:
                      header= "<E(FG)/FG>  [each column is a differet channel/frequency]",
                             prefix=params_general['prefix'], clear=False) 
     if params_general['verbose']: print('Saved at: {}'.format(params_path['dirpath_output_alpha'])) 
+  
 
 if params_flags['alpha_cx']:
-    if params_general['verbose']: 
+    if params_general['verbose']:
         print('\n------------------------------------------------------------------')
-        print('Saving {} ...'.format('alpha_cx'))          
-    alpha = np.average(params_vars[ 'cl_cx_field1_field2_sim_sim_matrix'][1:,:]/params_vars[ 'cl_cx_field1_field2_rec_sim_matrix'][1:,:],axis=0).reshape(params_general['nch'],-1) 
+        print('Saving {} ...'.format('alpha_cx'))
+    _sim_ = params_vars['cl_cx_field1_field2_sim_sim_matrix']   # (nreals, nbins, nch, nell)
+    _rec_ = params_vars['cl_cx_field1_field2_rec_sim_matrix']   # (nreals, nbins, nch, nell)
     params_path['dirpath_output_alpha'] = cxfs.verification_dir(dirname='alpha', path=params_path['dirpath_output'], clear=False, verbose=False)
-    cxfs.save_matrix(matrix_= alpha, filename='alpha_cx', path=params_path['dirpath_output_alpha'], 
-                     header= "<E(Field1)xField2/Field1xField2>  [each column is a differet channel/frequency]",
-                     prefix=params_general['prefix'], clear=False) 
-    if params_general['verbose']: print('Saved at: {}'.format(params_path['dirpath_output_alpha']))     
-    
+    for ib,gb in enumerate(params_general['bins']):
+        alpha = np.average(_sim_[1:,ib]/_rec_[1:,ib], axis=0)    # (nch, nell); sim0 excluded
+        cxfs.save_matrix(matrix_= alpha, filename='alpha_cx'+hdata.bin_tag(gb, params_general), path=params_path['dirpath_output_alpha'],
+                         header= "<E(Field1)xField2/Field1xField2>  [each column is a differet channel/frequency]",
+                         prefix=params_general['prefix'], clear=False)
+    if params_general['verbose']: print('Saved at: {}'.format(params_path['dirpath_output_alpha']))
+    del _sim_, _rec_
 
 ###############################
 ### OVER                    
