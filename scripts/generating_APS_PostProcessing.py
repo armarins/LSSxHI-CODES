@@ -383,9 +383,15 @@ params_general['npix' ]=hp.get_map_size(params_vars['map_fg_sim'][1])
 params_general['nch'  ]=int(clf1.shape[0])
 del clf1, clf2, clcx  #jflag.replace('_field_','hi')
 
+#### flags that need the FG-removal filter (mixmatrix) applied to the simulated HI
+_need_lkg_ = params_flags['cl_field1_lkg'] or params_flags['cl_fg_lkg'] \
+             or params_flags['filter_fg'] \
+             or params_flags['cl_cx_field1_fg_lkg_sim'] \
+             or params_flags['cl_cx_field1_fg_lkg_lkg'] \
+             or params_flags['cl_cx_field1_field2_lkg_sim']
 ###############################
 ### PART1
-if params_flags['cl_field1_lkg'] or params_flags['cl_cx_field1_fg_sim_sim'] or params_flags['cl_cx_field1_fg_sim_lkg'] \
+if _need_lkg_ or params_flags['cl_cx_field1_fg_sim_sim'] or params_flags['cl_cx_field1_fg_sim_lkg'] \
    or params_flags['cl_cx_field1_field2_sim_sim']:
     timej  = time.time()
     if params_general['verbose']:
@@ -415,9 +421,9 @@ if params_flags['cl_cx_field2_fg_sim_sim'] or params_flags['cl_cx_field2_fg_sim_
                                                       for jsim in params_path['sim_names'] ])    
     if params_general['verbose']: print('Loaded {0:d} sims of field2: {1:.4f} seg'.format(params_general['nreals'], time.time()-timej)) 
     del timej,jkey
-
+#[418]
 if params_flags['cl_cx_field1_fg_sim_sim'] or params_flags['cl_cx_field1_fg_lkg_sim'] or \
-   params_flags['cl_cx_field2_fg_sim_sim']:
+   params_flags['cl_cx_field2_fg_sim_sim'] or params_flags['cl_fg_lkg'] or params_flags['cl_cx_field1_fg_lkg_lkg']:    
     timej  = time.time()
     if params_general['verbose']:
         print('\n------------------------------------------------------------------')
@@ -607,12 +613,6 @@ if params_flags['cl_field1_rec'] or params_flags['cl_field1_lkg'] \
     _need_rec_ = params_flags['cl_field1_rec'] \
                  or params_flags['cl_cx_field1_fg_rec_rec'] \
                  or params_flags['cl_cx_field1_field2_rec_sim']
-    _need_lkg_ = params_flags['cl_field1_lkg'] \
-                 or params_flags['cl_fg_lkg'] \
-                 or params_flags['filter_fg'] \
-                 or params_flags['cl_cx_field1_fg_lkg_sim'] \
-                 or params_flags['cl_cx_field1_fg_lkg_lkg'] \
-                 or params_flags['cl_cx_field1_field2_lkg_sim']
     _rec_keys_ = (['extHI'] if _need_rec_ else []) \
                + (['extFG'] if params_flags['cl_cx_field1_fg_rec_rec'] else []) \
                + (['mixmatrix'] if _need_lkg_ else [])        
@@ -734,7 +734,10 @@ if params_flags['cl_field1_rec'] or params_flags['cl_field1_lkg'] \
                 time_vec = np.hstack((time_vec,time.time()-timej))                
                 del _cx_,timej
             if params_flags['cl_cx_field1_fg_lkg_lkg'] or params_flags['cl_fg_lkg']:
-                fg_lkg_j     = np.dot(1-_w_, hp.alm2map(alms=params_vars['alm_fg_sim_matrix'].reshape(params_general['nch'],-1), nside=params_general['nside'],pol=False))
+                fg_lkg_j     = np.dot(np.eye(params_general['nch'])-_w_, 
+                                      hp.alm2map(alms  = params_vars['alm_fg_sim_matrix'].reshape(params_general['nch'],-1), 
+                                                 nside = params_general['nside'],
+                                                 pol   = False))
                 alm_fg_lkg_j = hp.map2alm(maps=fg_lkg_j, pol=False)   
                 del fg_lkg_j
                 if params_flags['cl_fg_lkg']: 
@@ -766,10 +769,10 @@ if params_flags['cl_field1_rec'] or params_flags['cl_field1_lkg'] \
             del alm_hi_lkg_jsim, _w_
         time_matrix = np.around(time_vec,decimals=4) if not j else np.vstack((time_matrix, np.around(time_vec,decimals=4)))
         del _rec_, jsim, j
-    del _need_rec_, _need_lkg_, _rec_keys_
+    del _need_rec_, _rec_keys_
     if params_general['verbose']:print(np.around(np.average(time_matrix,axis=0),decimals=3)[1:])               
     if params_general['verbose']:print('Loop time: {0:.4f} seg'.format(time.time()-timeii)) 
-del timeii
+del timeii, _need_lkg_
 
 ###############################
 ### PART5 

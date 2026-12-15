@@ -1,13 +1,7 @@
-#sys.path.insert(1, os.getcwd())
 import os, sys, time
-from copy import deepcopy as dcopy
-import cross_functions_theory as cxft
 import cross_functions_simulations as cxfs
 import handling_data as hdata
 import numpy as np
-import healpy as hp
-import pandas as pd
-import json
 import argparse
 import warnings
 warnings.filterwarnings("ignore")
@@ -49,7 +43,8 @@ prefix  = config.get(       "General","prefix")
 #######
 #dataset
 nrealizations = config.getint(    "dataset","nrealizations")
-ns            = config.getint(    "dataset","ns" )
+ns            = config.getint(    "dataset","ns"           )
+bins          = config.get(       "dataset","bins"         )
 nu_min_correlated = config.getint("dataset","nu_min_correlated" )
 nu_max_correlated = config.getint("dataset","nu_max_correlated" )
 #######
@@ -58,6 +53,8 @@ nu_max_correlated = config.getint("dataset","nu_max_correlated" )
 filepath_cross    = config.get("PATH","filepath_cross" )
 #sims
 dirpath_sims      = config.get("PATH","dirpath_sims" )
+prefix_sims       = config.get("PATH","prefix_sims"  )
+suffix_sims       = config.get("PATH","suffix_sims"  )
 #estimated
 dirpath_estimated = config.get("PATH","dirpath_estimated" )
 #postprocessing
@@ -71,13 +68,14 @@ dirpath_output    = config.get("PATH","dirpath_output" )
 parser = argparse.ArgumentParser(description='Modify by the command terminal parameters in {} file'.format(INI))
 ######
 #General
-parser.add_argument('--verbose', action = 'store', dest = 'verbose', default = verbose, help = '')
+parser.add_argument('--verbose', action = 'store', dest = 'verbose', default = verbose, help = '', type=hdata.str2bool)
 parser.add_argument('--project', action = 'store', dest = 'project', default = project, help = '')
 parser.add_argument('--prefix' , action = 'store', dest = 'prefix' , default = prefix , help = '')
 ######
 #dataset
 parser.add_argument('--nrealizations', action = 'store', dest = 'nrealizations', default = nrealizations, help = '')
 parser.add_argument('--ns'           , action = 'store', dest = 'ns'           , default = ns           , help = '')
+parser.add_argument('--bins'         , action = 'store', dest = 'bins'         , default = bins         , help = '')
 parser.add_argument('--nu_min_correlated', action = 'store', dest = 'nu_min_correlated', default = nu_min_correlated, help = '')
 parser.add_argument('--nu_max_correlated', action = 'store', dest = 'nu_max_correlated', default = nu_max_correlated, help = '')
 ######
@@ -86,6 +84,8 @@ parser.add_argument('--nu_max_correlated', action = 'store', dest = 'nu_max_corr
 parser.add_argument('--filepath_cross'      , action = 'store', dest = 'filepath_cross'      , default = filepath_cross      , help = '')
 #sims
 parser.add_argument('--dirpath_sims'        , action = 'store', dest = 'dirpath_sims'        , default = dirpath_sims        , help = '')
+parser.add_argument('--prefix_sims'         , action = 'store', dest = 'prefix_sims'         , default = prefix_sims         , help = '')
+parser.add_argument('--suffix_sims'         , action = 'store', dest = 'suffix_sims'         , default = suffix_sims         , help = '')
 #estimated
 parser.add_argument('--dirpath_estimated'   , action = 'store', dest = 'dirpath_estimated'   , default = dirpath_estimated   , help = '')
 #postprocessing
@@ -99,13 +99,14 @@ arguments = parser.parse_args()
 # Variables
 ###############################################################################
 #General
-verbose = bool(arguments.verbose)
+verbose = arguments.verbose
 project = str( arguments.project)
 prefix  = str( arguments.prefix)
 #########
 #dataset
 nrealizations = int( arguments.nrealizations)
 ns            = int( arguments.ns)
+bins          = str(arguments.bins)
 nu_min_correlated = int( arguments.nu_min_correlated )
 nu_max_correlated = int( arguments.nu_max_correlated )
 #########
@@ -114,6 +115,8 @@ nu_max_correlated = int( arguments.nu_max_correlated )
 filepath_cross  = str(arguments.filepath_cross)
 #sims
 dirpath_sims = str(arguments.dirpath_sims)
+prefix_sims  = str(arguments.prefix_sims) or None
+suffix_sims  = str(arguments.suffix_sims) or None
 #estimated
 dirpath_estimated      = str(arguments.dirpath_estimated)
 #postprocessing
@@ -127,101 +130,113 @@ dirpath_postprocessing = os.path.join(dirpath_postprocessing, "ns{}".format(ns))
 #####################################################################################################################################################################
 #####################################################################################################################################################################
 params_general = {'project':project, 'verbose':verbose,'prefix':prefix, 
-                  'nreals':nrealizations, 'ns':ns, 
+                  'nreals':nrealizations, 'ns':ns, 'bins_arg':bins,
                   'nu_min_correlated':nu_min_correlated, 'nu_max_correlated':nu_max_correlated}
 
 params_path = {'filepath_cross':filepath_cross,
-               'dirpath_sims'  :dirpath_sims,    'dirpath_estimated':dirpath_estimated, 
-               'dirpath_output':dirpath_output,  'dirpath_postprocessing':dirpath_postprocessing, }
+               'dirpath_sims'  :dirpath_sims,    
+               'prefix_sims'   :prefix_sims,     'suffix_sims':suffix_sims,               
+               'dirpath_estimated':dirpath_estimated, 
+               'dirpath_output':dirpath_output,  
+               'dirpath_postprocessing':dirpath_postprocessing, 
+              }
 
 
-if params_general['prefix']=="":params_general['prefix']=None
+if params_general['prefix']=="": params_general['prefix']=None
 del project, prefix, nrealizations, ns, verbose
 del filepath_cross, dirpath_sims, dirpath_estimated
 del dirpath_output, dirpath_postprocessing
-
+del bins, prefix_sims, suffix_sims, nu_min_correlated, nu_max_correlated
 
 if params_general['verbose']:
     print('\n--Variables to be used:--')
     print(params_general)    
     print(params_path)
-
 #########################################
-params_vars = {'cl_cx':np.loadtxt(params_path['filepath_cross'] ).T[1:,:] } #[150]
-params_general['nch'] = int(params_vars['cl_cx'].shape[0])
-
-###############################
-sim_names = []
-#for j,jsim in enumerate(np.sort( np.asarray( os.listdir(params_path['dirpath_sims']) ) )):
-for j,jsim in enumerate(np.sort( np.asarray( os.listdir(params_path['dirpath_estimated']) ) )):#[156]
-    if 'sim' in jsim:
-        sim_names.append(jsim)
-params_vars['sim_names'] = np.asarray(sim_names)
-del sim_names,j,jsim
-
-for j,jsim in enumerate(params_vars['sim_names'][:params_general['nreals']+1]):#[162]
-    alm_kp_sim_imag = np.loadtxt(os.path.join(params_path['dirpath_sims'],jsim, 'alm_kappa_sim_imag.txt')).T[2]
-    alm_kp_sim_real = np.loadtxt(os.path.join(params_path['dirpath_sims'],jsim, 'alm_kappa_sim_real.txt')).T[2] 
-    _cx_            = np.loadtxt(os.path.join(params_path['dirpath_sims'],jsim, 'cl_cross_sim.txt')).T[1:,:]
-    alm_kp_sim = np.array([complex(jreal,jcompl) for (jreal,jcompl) in zip(alm_kp_sim_real, alm_kp_sim_imag)])
-    alm_kp_sim = np.ascontiguousarray(alm_kp_sim)
-    del alm_kp_sim_imag, alm_kp_sim_real
-    alm_field2_sim_matrix = alm_kp_sim if not j else np.vstack(( alm_field2_sim_matrix, alm_kp_sim ))
-    if not j: 
-        cl_cx_field1_field2_sim_sim_matrix = dcopy(_cx_.flatten())
-    else:
-        cl_cx_field1_field2_sim_sim_matrix = np.vstack(( cl_cx_field1_field2_sim_sim_matrix, dcopy(_cx_.flatten()) ))     
-params_vars['cl_cx_f1f2_sim_sim_matrix'] = cl_cx_field1_field2_sim_sim_matrix
-params_vars['alm_f2_sim_matrix']         = alm_field2_sim_matrix
-del alm_kp_sim,jsim,cl_cx_field1_field2_sim_sim_matrix, alm_field2_sim_matrix#[176]
-
-for j,jsim in enumerate(params_vars['sim_names'][:params_general['nreals']+1]):
-    dirpath_jrec = os.path.join(params_path['dirpath_estimated'],jsim)
-    _rec_ = hdata.load_rec(dirpath_jrec, keys=['extHI', 'mixmatrix'])
-    _mp_  = _rec_['extHI']
-    _alm_hi_rec_ = hp.map2alm(maps=_mp_, pol=False)
-    _cx_         = np.vstack([hp.alm2cl(alms1=_alm_hi_rec_[jch], alms2=params_vars['alm_f2_sim_matrix'][j]) for jch in range(params_general['nch'])])
-
-    _A_ =  _rec_['mixmatrix']
-    _w_ = np.dot( np.linalg.inv(np.dot(_A_.T,_A_)), _A_.T)
-    _w_ = np.dot(_A_,_w_) 
+#### simulation names: taken from the FG-removal folder, numeric order
+#### +1: sim0 is loaded but left out of the mean
+if params_general['verbose']:
+    print('Loading the simulation names to be used...')
+params_path['sim_names'] = hdata.sorted_sim_names(params_path['dirpath_estimated'],
+                                                  params_general['nreals']+1)
+if len(params_path['sim_names']) < 2:
+    raise ValueError('need at least 2 sims (sim0 is excluded from the mean)')
     
-    if not j: 
-        cl_cx_field1_field2_rec_sim_matrix = dcopy(_cx_.flatten())
-        filter_matrix = dcopy(_w_.flatten())
-    else:
-        cl_cx_field1_field2_rec_sim_matrix = np.vstack(( cl_cx_field1_field2_rec_sim_matrix, dcopy(_cx_.flatten()) ))    
-        filter_matrix = np.vstack(( filter_matrix, dcopy(_w_.flatten()) ))    
-params_vars['cl_cx_f1f2_rec_sim_matrix'] = cl_cx_field1_field2_rec_sim_matrix
-params_vars['filter_matrix'] = filter_matrix
-del _w_, _A_, _cx_, _mp_
-del _alm_hi_rec_,cl_cx_field1_field2_rec_sim_matrix,filter_matrix,
-del dirpath_jrec, jsim, j, _rec_
+#### galaxy bins (field2): read from the first simulation (txt or h5)
+params_path['sim_kwargs'] = {'prefix':params_path['prefix_sims'],
+                             'suffix':params_path['suffix_sims']}
+_sim0_   = os.path.join(params_path['dirpath_sims'], params_path['sim_names'][0])
+bins_all = hdata.sim_bins(_sim0_, **params_path['sim_kwargs'])
 
-params_vars['cl_cx_f1f2_sim_sim_mean'] = np.average(params_vars['cl_cx_f1f2_sim_sim_matrix'][1:,:],axis=0).reshape(params_general['nch'],-1)
-#params_vars['cl_cx_f1f2_rec_sim_L0'] = params_vars['cl_cx_f1f2_rec_sim_matrix'][0].reshape(params_general['nch'],-1)
+if params_general['bins_arg'].strip().lower()=='all':
+    params_general['bins'] = bins_all
+elif bins_all==[None]:
+    raise ValueError('{}: single unlabelled galaxy bin; use bins = all'.format(params_path['dirpath_sims']))
+else:
+    params_general['bins'] = hdata.parse_bins(params_general['bins_arg'], max(bins_all)+1)
+    hdata._bin_index(bins_all, params_general['bins'])   # raises if a bin is not in the sims
 
-cl_cx_lkg_th  = np.zeros_like(params_vars['cl_cx_f1f2_sim_sim_mean'])
-cl_cx_lkg_sim = np.zeros_like(params_vars['cl_cx_f1f2_sim_sim_mean'])
-params_vars['filter_matrix_L0'] = params_vars['filter_matrix'][0].reshape(params_general['nch'],params_general['nch'])  
+params_general['multi_bin'] = len(bins_all)>1
+params_general['nbins']     = len(params_general['bins'])
+bins_lbl = None if params_general['bins']==[None] else params_general['bins']
+if params_general['verbose']:
+    print('Simulations: {} format, galaxy bins {}'.format(
+          hdata.sim_format(_sim0_, **params_path['sim_kwargs']), params_general['bins']))
+del _sim0_, bins_all
+#########################################
+#### cx-theory (txt; '{b}' in the path -> one file per galaxy bin)
+if params_general['verbose']: print('Loading the cross APS theory...')
+clcx, ell_th          = hdata.load_theory_cross(params_path['filepath_cross'], bins=bins_lbl) # (nbins, nch, nell)
+params_vars           = {'cl_cx': clcx}
+params_general['nch'] = int(clcx.shape[1]) # channels are axis 1 now, not axis 0
+del clcx
+###############################[202]
+#### simulated cross spectra HI x galaxy (txt or h5), selected bins only
+timej  = time.time()
+cl_sim = np.stack([ hdata.load_jsim(jsim           = jsim,
+                                    keys           = ['cl_cross_sim'],
+                                    params_general = params_general,
+                                    params_path    = params_path)['cl_cross_sim']
+                    for jsim in params_path['sim_names'] ])      # (nsims, nbins, nch, nell)
 
+if cl_sim.shape[2]!=params_general['nch']: #basic checking
+    raise ValueError('sims have {} channels, theory has {}'.format(cl_sim.shape[2], params_general['nch']))
+if cl_sim.shape[3]!=ell_th.size: #basic checking
+    raise ValueError('sims have {} multipoles, theory has {}'.format(cl_sim.shape[3], ell_th.size))
 
-nu_min,nu_max=params_general['nu_min_correlated'],params_general['nu_max_correlated']
-params_vars['cl_cx_th'] = np.zeros_like(params_vars['cl_cx'])
-params_vars['cl_cx_th'][nu_min:nu_max+1,:] = params_vars['cl_cx'][nu_min:nu_max+1,:]
+params_vars['cl_cx_sim_mean'] = cl_sim[1:].mean(axis=0)          # (nbins, nch, nell); sim0 excluded
+if params_general['verbose']:
+    print('Loaded {} sims of cl_cross_sim: {:.2f} seg'.format(cl_sim.shape[0], time.time()-timej))
+del cl_sim, timej
 
-for j in np.arange(0,params_general['nch'],1):
-    cl_cx_lkg_th[j]      = np.dot(params_vars['filter_matrix_L0'] [j,:], params_vars['cl_cx_th'][:,:]) 
-    cl_cx_lkg_sim[j]     = np.dot(params_vars['filter_matrix_L0'] [j,:], params_vars['cl_cx_f1f2_sim_sim_mean'][:,:])
+###
+# FG-removal filter of the first realization (FITS or h5)
+_jrec_ = os.path.join(params_path['dirpath_estimated'], params_path['sim_names'][0])
+_A_    = hdata.load_rec(_jrec_, keys=['mixmatrix'])['mixmatrix']   # (nch, ns)
+params_vars['filter_matrix_L0'] = _A_@np.linalg.inv(_A_.T@_A_)@_A_.T   # (nch, nch)
+del _jrec_, _A_
+
+###
+# leakage: filter applied to the cross spectra, per galaxy bin
+if not 0 <= params_general['nu_min_correlated'] <= params_general['nu_max_correlated'] < params_general['nch']:
+    raise ValueError('nu_min/max_correlated must be within 0..{}'.format(params_general['nch']-1))
+nu_min, nu_max = params_general['nu_min_correlated'], params_general['nu_max_correlated']
+cl_cx_th       = np.zeros_like(params_vars['cl_cx'])
+cl_cx_th[:, nu_min:nu_max+1] = params_vars['cl_cx'][:, nu_min:nu_max+1]    # channels are axis 1
+W = params_vars['filter_matrix_L0']
+cl_cx_lkg_th  = np.einsum('ij,bjl->bil', W, cl_cx_th)                     # (nbins, nch, nell)
+cl_cx_lkg_sim = np.einsum('ij,bjl->bil', W, params_vars['cl_cx_sim_mean'])
+del cl_cx_th, W
 
 print('\n------------------------------------------------------------------')
-cxfs.savedata_from_dict(Cl_= cl_cx_lkg_th, filename='leakage_theory', path=params_path['dirpath_output'], 
-                        prefix=params_general['prefix'], clear=False)       
-if params_general['verbose']: print('Saved ({}) at    : {}'.format('leakage_theory', params_path['dirpath_output'])) #timer?        
-
-cxfs.savedata_from_dict(Cl_= cl_cx_lkg_sim, filename='leakage_sim', path=params_path['dirpath_output'], 
-                        prefix=params_general['prefix'], clear=False)       
-if params_general['verbose']: print('Saved ({}) at    : {}'.format('leakage_theory', params_path['dirpath_output'])) #timer?        
+cxfs.verification_dir(dirname="", path=params_path['dirpath_output'], clear=False, verbose=False)
+for ib, gb in enumerate(params_general['bins']):
+    for name, cl in (('leakage_theory', cl_cx_lkg_th), ('leakage_sim', cl_cx_lkg_sim)):
+        cxfs.savedata_from_dict(Cl_      = np.vstack(( ell_th, cl[ib] )),
+                                filename = name+hdata.bin_tag(gb, params_general),
+                                path     = params_path['dirpath_output'],
+                                prefix   = params_general['prefix'], clear=False)
+if params_general['verbose']: print('Saved (leakage_theory, leakage_sim) at: {}'.format(params_path['dirpath_output']))        
 
 ###############################
 ### OVER                    
