@@ -187,9 +187,9 @@ parser.add_argument('--save_theory'   , action = 'store', dest = 'save_theory'  
 parser.add_argument('--save_simulated', action = 'store', dest = 'save_simulated', default = save_simulated , help = '', type=hdata.str2bool)
 parser.add_argument('--save_estimated', action = 'store', dest = 'save_estimated', default = save_estimated , help = '', type=hdata.str2bool)
 
-parser.add_argument('--save_txt' , action = 'store', dest = 'save_txt' , default = save_txt , help = '')
-parser.add_argument('--save_npz' , action = 'store', dest = 'save_npz' , default = save_npz , help = '')
-parser.add_argument('--save_hdf5', action = 'store', dest = 'save_hdf5', default = save_hdf5, help = '')
+parser.add_argument('--save_txt' , action = 'store', dest = 'save_txt' , default = save_txt , help = '', type=hdata.str2bool)
+parser.add_argument('--save_npz' , action = 'store', dest = 'save_npz' , default = save_npz , help = '', type=hdata.str2bool)
+parser.add_argument('--save_hdf5', action = 'store', dest = 'save_hdf5', default = save_hdf5, help = '', type=hdata.str2bool)
 
 #PATH
 parser.add_argument('--dirpath_sims'      , action = 'store', dest = 'dirpath_sims'      , default = dirpath_sims      , help = '')
@@ -456,40 +456,31 @@ if params_general['verbose']:
 #######
 ### TF
 ######
-if params_APS['apply_tf']:
+if params_APS['apply_tf']:#[459]
     import h5py
-    pathd = os.path.join(params_inout['output']['dirpath_tf'],params_inout['output']['filename_tf_gxhi'])
-    pathd = pathd.format(b=params_inout['output']['cross_g_bin'][0])  
-    #pathd = '{p}/LSST_bin{b}_40_0001/ns4/alpha_ch_sim_noiseless_smoothless.h5'.format(p=path,b=g_bin)        
     ###
     # CX
-    print("TF-cross: ", pathd )
+    pathd = os.path.join(params_inout['output']['dirpath_tf'], params_inout['output']['filename_tf_gxhi'])
+    pathd = pathd.format(b=gb)
+    if params_general['verbose']: print("TF-cross: ", pathd)
     with h5py.File(pathd, "r") as f:
-        hdf5_dict = {key: f[key][()] for key in f.keys()}        
-    alpha_cx = dcopy( hdf5_dict) 
-    del hdf5_dict  
-    idx = np.array([ np.where(ibin==alpha_cx['hi_bins'])[0][0] for ibin in params_inout['output']['cross_hi_bins'] ])
-    try:
-        idx = np.array([ np.where(ibin==alpha_cx['hi_bins'])[0][0] for ibin in params_inout['output']['cross_hi_bins'] ])
-    except:
-        raise ValueError("Cross-correlation bins from Transfer Function and required for analysis do not match.")
-    alphacx_dict = {'alpha'  : np.vstack([ alpha_cx['alpha'][i] for i in idx ]), 
-                    'idx'    : idx,
-                    'hi_bins': np.array([ alpha_cx['hi_bins'][i] for i in idx ])
-                   }
+        alpha_cx = {key: f[key][()] for key in f.keys()}
+    if int(alpha_cx['g_bin']) != gb:
+        raise ValueError('TF file is for g_bin {}, not {}'.format(alpha_cx['g_bin'], gb))
+    alpha_cx_rows = {int(c): np.nan_to_num(r, nan=0., posinf=0., neginf=0.)
+                     for c,r in zip(alpha_cx['hi_bins'], alpha_cx['alpha'])}
+    missing = [int(c) for c in params_inout['output']['cross_hi_bins'] if int(c) not in alpha_cx_rows]
+    if missing:
+        raise ValueError('cross_hi_bins {} not in the TF file (has {})'.format(missing, sorted(alpha_cx_rows)))
     ###
     # CH
-    pathd = os.path.join(params_inout['output']['dirpath_tf'],params_inout['output']['filename_tf_hi'])
-    pathd = pathd.format(b=params_inout['output']['cross_g_bin'][0])  
-    print("TF-auto: ", pathd )
+    pathd = os.path.join(params_inout['output']['dirpath_tf'], params_inout['output']['filename_tf_hi'])
+    if params_general['verbose']: print("TF-auto: ", pathd)
     with h5py.File(pathd, "r") as f:
-        hdf5_dict = {key: f[key][()] for key in f.keys()}        
-    alpha_ch = dcopy( hdf5_dict) 
-    del hdf5_dict  
-    alphach_dict = {'alpha'  :dcopy(alpha_ch['alpha']),
-                    'idx'    :dcopy(alpha_ch['hi_bins']),
-                    'hi_bins':dcopy(alpha_ch['hi_bins'])}
-    del alpha_cx, alpha_ch
+        alpha_ch  = {key: f[key][()] for key in f.keys()}
+    alpha_ch_rows = {int(c): np.nan_to_num(r, nan=0., posinf=0., neginf=0.)
+                     for c, r in zip(alpha_ch['hi_bins'], alpha_ch['alpha'])}
+    del alpha_cx, alpha_ch        
 #sys.exit(0)
 #####
 print('Field 1: ',   params_inout['input']['filepath_hi'])
@@ -555,12 +546,12 @@ if params_inout['output']['save_estimated']:
         MASK = np.ones_like(Mfg[0])
     #################
     ### Estimated
-    if params_general['verbose']:#[555]
+    if params_general['verbose']:
         print('Calculating the Estimated HI maps')   
     params_maps    = loadparams.load_params_maps()
     params_CS      = loadparams.load_params_CS()
     params_WT      = loadparams.load_params_WT()
-    params_path    = loadparams.load_params_path('amarins')#[560]
+    params_path    = loadparams.load_params_path('amarins')
     ###
     params_CS['method']     = params_fields['hi']['algorithm']['method']
     params_CS['wtransform'] = params_fields['hi']['algorithm']['wtransform']
@@ -571,58 +562,46 @@ if params_inout['output']['save_estimated']:
                              'numin' :params_fields['hi']['numin'],
                              'numax' :params_fields['hi']['numax'],
                              'nbands':params_fields['hi']['nbands']
-                            })#[571]
+                            })
     
     mask = MASK.copy()
-    fsky = mask[mask>0].size/mask.size #[575]
+    fsky = mask[mask>0].size/mask.size
 
     Mhi = np.asarray(hp.alm2map(list(_d_['alm_hi_sim']), params_fits.nside, pol=False))  # (30, npix)
+    if Mhi.shape!=Mfg.shape:
+        raise ValueError('Dimension test: HI maps {} vs FG cube {}'.format(Mhi.shape,Mfg.shape))    
     #
     params_cs, params_wt = cs.load(params_CS, params_WT)
     X  = dcopy(Mhi + Mfg)*mask
     X  = cs.adaptation_maps(X, params_maps, params_path)
     Xr = cs.maps2CSmaps(    X, params_wt  , params_cs  )
     #
-    XG = hp.alm2map(_d_['alm_kappa_sim'][0], params_fits.nside, pol=False)*mask        # (npix,)
-    
-    for j, jsim in enumerate(_dict_.keys()):#[576]
-        alm_hi_jsim = _dict_[jsim][_var_]#[1:]
-        for num in range(alm_hi_jsim.shape[0]):
-            alm_hi_num = np.ascontiguousarray(alm_hi_jsim[num,:])
-            if not num:  Mhi = hp.alm2map( alm_hi_num,                  params_fits.nside, pol=False)    
-            else:        Mhi = np.vstack(( Mhi, hp.alm2map( alm_hi_num, params_fits.nside, pol=False) ))       
-        #
-        params_cs, params_wt = cs.load(params_CS,params_WT)
-        X    = dcopy(Mhi + Mfg)*mask
-        X    = cs.adaptation_maps(X, params_maps, params_path)
-        Xr   = cs.maps2CSmaps(    X, params_wt  , params_cs  )
-        #
-        XG   = hp.alm2map(np.nan_to_num(_dict_[  'sim0']['alm_kappa_sim']), pol=0, nside=params_fits.nside)
-        XG  *= mask
-        break #[590]
-    
-    for ibin in range(X.shape[0]):#[592]
-        alm_hi   = hp.map2alm(Xr['reconstruction']['21cm'][ibin,:])
-        alm_k    = hp.map2alm(XG)
-        clf1_est = hp.alm2cl(alms1=alm_hi) if not ibin else np.vstack((clf1_est, hp.alm2cl(alms1=alm_hi) ))    
-        clf2_est = hp.alm2cl(alms1=alm_k)  if not ibin else np.vstack((clf2_est, hp.alm2cl(alms1=alm_k) ))    
-        clcx_est = hp.alm2cl(alms1=alm_k, alms2=alm_hi) if not ibin else np.vstack((clcx_est,  hp.alm2cl(alms1=alm_k, alms2=alm_hi ) ))    #[597]
+    XG = hp.alm2map(_d_['alm_kappa_sim'][0], params_fits.nside, pol=False)*mask  #(npix,)
+
+    alm_k    = hp.map2alm(XG)
+    alm_hi   = [hp.map2alm(m) for m in Xr['reconstruction']['21cm']]
+    clf1_est = np.vstack([hp.alm2cl(alms1=a)              for a in alm_hi]) # (30, 768)
+    clf2_est = np.atleast_2d(hp.alm2cl(alms1=alm_k))                        # (1, 768)
+    clcx_est = np.vstack([hp.alm2cl(alms1=alm_k, alms2=a) for a in alm_hi]) # (30, 768)
     ###########
-    # Pay close attention here. 
-    # The amplitude correction has only been applied to the specific bins, not all
+    # !!amplitude correction has only been applied to the specific bins, not all!!
     ###########
     #
-    clcx_est_uncorrected = dcopy( clcx_est )#[603]
+    clcx_est_uncorrected = dcopy( clcx_est )
     clf1_est_uncorrected = dcopy( clf1_est )
     #
-    ###
-    if params_APS['apply_tf']:
-        for i,(idx,ibin) in enumerate(zip(alphacx_dict['idx'],alphacx_dict['hi_bins'])): 
-            clcx_est[ibin]=clcx_est[ibin]*alphacx_dict['alpha'][idx]
-        for i,(idx,ibin) in enumerate(zip(alphach_dict['idx'],alphach_dict['hi_bins'])): 
-            clf1_est[ibin]=clf1_est[ibin]*alphach_dict['alpha'][idx]#[611]
+    ###     
         
-    del params_CS, alm_hi_num, alm_hi_jsim, alm_hi, alm_k, X, Xr, XG, MASK, Mfg, Mhi #[613]
+    if params_APS['apply_tf']:
+        nell_tf = {r.size for r in alpha_cx_rows.values()} | {r.size for r in alpha_ch_rows.values()}
+        if nell_tf!={nell}:#checking that alpha has the same number of multipoles as the spectra
+            raise ValueError('TF has {} multipoles, expected {}'.format(nell_tf, nell))            
+        for c in params_inout['output']['cross_hi_bins']:
+            clcx_est[c] *= alpha_cx_rows[int(c)]
+        for c, row in alpha_ch_rows.items():
+            clf1_est[c] *= row
+        
+    del params_CS, alm_hi, alm_k, X, Xr, XG, MASK, Mfg, Mhi
     del params_maps, params_WT, params_path, params_fits, params_chisel    
     ###!!!!
     
@@ -699,7 +678,7 @@ if params_inout['output']['save_hi']:
                                                                      ) for i in np.arange(clf1_est.shape[0]) ])        
         
         if params_general['verbose']:
-            print('Simulated: (num of C_ell, num of ell):',CV_f1_sim.shape, '| delell: ',dell)        
+            print('Estimated: (num of C_ell, num of ell):', CV_f1_est.shape, '| delell: ', dell)            
     del bnmt,leff
 #####################################################################################
 ### SAVING FILES
@@ -1071,7 +1050,7 @@ if params_inout['output']['save_gxhi'] and\
             ###
             # new
             CL_ES_uncorrected = params_APS['namaster' ]['b'].bin_cell(clcx_est_uncorrected[ich,:]) \
-                                if params_APS['namaster']['ell_hi'] else clcx_est_uncorrected[ich,:]
+                                if params_APS['namaster']['ell_gxhi'] else clcx_est_uncorrected[ich,:]
             CV_ES_uncorrected = CV_cx_est_uncorrected[ich]
             cl_eff_unc        = CL_ES_uncorrected[mask_ell]
             errcl_eff_unc     = CV_ES_uncorrected[mask_ell]
