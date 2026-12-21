@@ -223,7 +223,7 @@ if not 0 <= params_general['nu_min_correlated'] <= params_general['nu_max_correl
 nu_min, nu_max = params_general['nu_min_correlated'], params_general['nu_max_correlated']
 cl_cx_th       = np.zeros_like(params_vars['cl_cx'])
 cl_cx_th[:, nu_min:nu_max+1] = params_vars['cl_cx'][:, nu_min:nu_max+1]    # channels are axis 1
-W = params_vars['filter_matrix_L0']
+W             = params_vars['filter_matrix_L0']
 cl_cx_lkg_th  = np.einsum('ij,bjl->bil', W, cl_cx_th)                     # (nbins, nch, nell)
 cl_cx_lkg_sim = np.einsum('ij,bjl->bil', W, params_vars['cl_cx_sim_mean'])
 del cl_cx_th, W

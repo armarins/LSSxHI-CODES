@@ -2,7 +2,6 @@
 import os, sys, time
 from copy import deepcopy as dcopy
 import cross_functions_theory as cxft
-import cross_functions_simulations as cxfs
 import cross_functions_theory_4forecast as c4ft
 import handling_data  as hdata
 import numpy as np
@@ -15,9 +14,6 @@ import json
 import argparse
 import warnings
 warnings.filterwarnings("ignore")	
-sys.path.insert(1, '/data/AMARINS/chisel/scripts')    
-import Extension4BINGO   as cs
-import load_standard_params as loadparams
 #import pyMRS as pymrs
 #import statcosmo as statc
 #####################################################################################################
@@ -42,7 +38,7 @@ elif sys.version_info[0]==3:
 # This part is for extracting information from parameters.ini file
 ###################################################################
 timei       = time.time()
-PATH        = "/data/AMARINS/LSSxHI-CODES/scripts"
+PATH        = os.path.dirname(os.path.abspath(__file__))
 INI         = "generating_data_and_noise_4forecast.ini"
 name_params = os.path.join(PATH,INI)
 config.read(name_params)
@@ -63,9 +59,6 @@ ell_nmt_g       = config.getboolean( "Simulations","ell_nmt_g"       )
 ell_nmt_gxhi    = config.getboolean( "Simulations","ell_nmt_gxhi"    )
 
 nside           = config.getint(     "Simulations","nside"           )
-seed_hi         = config.getint(     "Simulations","seed_hi"         )
-seed_k          = config.getint(     "Simulations","seed_k"          )
-seed_tax        = config.getint(     "Simulations","seed_tax"        )
 ############
 #HI
 numin       = config.getint(   "HI" , "numin"       )
@@ -116,6 +109,11 @@ save_npz       = config.getboolean( "Outputs" , "save_npz" )
 save_hdf5      = config.getboolean( "Outputs" , "save_hdf5")
 ############
 #PATH
+dirpath_sims         = config.get( "PATH" , "dirpath_sims"       )
+prefix_sims          = config.get( "PATH" , "prefix_sims"        )
+suffix_sims          = config.get( "PATH" , "suffix_sims"        )
+sim_name             = config.get( "PATH" , "sim_name"           )
+
 dirpath_chisel       = config.get( "PATH" , "dirpath_chisel"       )
 dirpath_foregrounds  = config.get( "PATH" , "dirpath_foregrounds"  )
 dirpath_mask         = config.get( "PATH" , "dirpath_mask"         )
@@ -131,25 +129,21 @@ filepath_gxhi = config.get( "PATH" , "filepath_gxhi" )
 parser = argparse.ArgumentParser(description='Modify by the command terminal parameters in {} file'.format(INI))
 
 #General
-parser.add_argument('--verbose'   , action = 'store', dest = 'verbose'  , default = verbose  , help = '')
+parser.add_argument('--verbose'   , action = 'store', dest = 'verbose'  , default = verbose  , help = '', type=hdata.str2bool)
 parser.add_argument('--threshold' , action = 'store', dest = 'threshold', default = threshold, help = '')
 
 #Simulations
 parser.add_argument('--lmin'            , action = 'store', dest = 'lmin'           , default = lmin           , help = '')
 parser.add_argument('--lmax'            , action = 'store', dest = 'lmax'           , default = lmax           , help = '')
-parser.add_argument('--apply_mask'      , action = 'store', dest = 'apply_mask'     , default = apply_mask     , help = '')
-parser.add_argument('--apply_tf'        , action = 'store', dest = 'apply_tf'       , default = apply_tf       , help = '')
+parser.add_argument('--apply_mask'      , action = 'store', dest = 'apply_mask'     , default = apply_mask     , help = '', type=hdata.str2bool)
+parser.add_argument('--apply_tf'        , action = 'store', dest = 'apply_tf'       , default = apply_tf       , help = '', type=hdata.str2bool)
 #parser.add_argument('--use_namaster'    , action = 'store', dest = 'use_namaster'   , default = use_namaster   , help = '')
 parser.add_argument('--namaster_delell' , action = 'store', dest = 'namaster_delell', default = namaster_delell, help = '')
-parser.add_argument('--ell_nmt_hi'      , action = 'store', dest = 'ell_nmt_hi'     , default = ell_nmt_hi     , help = '')
-parser.add_argument('--ell_nmt_g'       , action = 'store', dest = 'ell_nmt_g'      , default = ell_nmt_g      , help = '')
-parser.add_argument('--ell_nmt_gxhi'    , action = 'store', dest = 'ell_nmt_gxhi'   , default = ell_nmt_gxhi   , help = '')
-
+parser.add_argument('--ell_nmt_hi'      , action = 'store', dest = 'ell_nmt_hi'     , default = ell_nmt_hi     , help = '', type=hdata.str2bool)
+parser.add_argument('--ell_nmt_g'       , action = 'store', dest = 'ell_nmt_g'      , default = ell_nmt_g      , help = '', type=hdata.str2bool)
+parser.add_argument('--ell_nmt_gxhi'    , action = 'store', dest = 'ell_nmt_gxhi'   , default = ell_nmt_gxhi   , help = '', type=hdata.str2bool)
 
 parser.add_argument('--nside'           , action = 'store', dest = 'nside'          , default = nside          , help = '')
-parser.add_argument('--seed_hi'         , action = 'store', dest = 'seed_hi'        , default = seed_hi        , help = '')
-parser.add_argument('--seed_k'          , action = 'store', dest = 'seed_k'         , default = seed_k         , help = '')
-parser.add_argument('--seed_tax'        , action = 'store', dest = 'seed_tax'       , default = seed_tax       , help = '')
 
 #HI
 parser.add_argument('--numin'      , action = 'store', dest = 'numin'       , default = numin      , help = '')
@@ -185,19 +179,24 @@ parser.add_argument('--dirpath_tf'      , action = 'store', dest = 'dirpath_tf' 
 parser.add_argument('--filename_tf_hi'  , action = 'store', dest = 'filename_tf_hi'  , default = filename_tf_hi  , help = '')
 parser.add_argument('--filename_tf_gxhi', action = 'store', dest = 'filename_tf_gxhi', default = filename_tf_gxhi, help = '')
 #
-parser.add_argument('--save_hi'   , action = 'store', dest = 'save_hi'  , default = save_hi  , help = '')
-parser.add_argument('--save_g'    , action = 'store', dest = 'save_g'   , default = save_g   , help = '')
-parser.add_argument('--save_gxhi' , action = 'store', dest = 'save_gxhi', default = save_gxhi, help = '')
+parser.add_argument('--save_hi'   , action = 'store', dest = 'save_hi'  , default = save_hi  , help = '', type=hdata.str2bool)
+parser.add_argument('--save_g'    , action = 'store', dest = 'save_g'   , default = save_g   , help = '', type=hdata.str2bool)
+parser.add_argument('--save_gxhi' , action = 'store', dest = 'save_gxhi', default = save_gxhi, help = '', type=hdata.str2bool)
 
-parser.add_argument('--save_theory'   , action = 'store', dest = 'save_theory'   , default = save_theory    , help = '')
-parser.add_argument('--save_simulated', action = 'store', dest = 'save_simulated', default = save_simulated , help = '')
-parser.add_argument('--save_estimated', action = 'store', dest = 'save_estimated', default = save_estimated , help = '')
+parser.add_argument('--save_theory'   , action = 'store', dest = 'save_theory'   , default = save_theory    , help = '', type=hdata.str2bool)
+parser.add_argument('--save_simulated', action = 'store', dest = 'save_simulated', default = save_simulated , help = '', type=hdata.str2bool)
+parser.add_argument('--save_estimated', action = 'store', dest = 'save_estimated', default = save_estimated , help = '', type=hdata.str2bool)
 
 parser.add_argument('--save_txt' , action = 'store', dest = 'save_txt' , default = save_txt , help = '')
 parser.add_argument('--save_npz' , action = 'store', dest = 'save_npz' , default = save_npz , help = '')
 parser.add_argument('--save_hdf5', action = 'store', dest = 'save_hdf5', default = save_hdf5, help = '')
 
 #PATH
+parser.add_argument('--dirpath_sims'      , action = 'store', dest = 'dirpath_sims'      , default = dirpath_sims      , help = '')
+parser.add_argument('--prefix_sims'       , action = 'store', dest = 'prefix_sims'       , default = prefix_sims       , help = '')
+parser.add_argument('--suffix_sims'       , action = 'store', dest = 'suffix_sims'       , default = suffix_sims       , help = '')
+parser.add_argument('--sim_name'          , action = 'store', dest = 'sim_name'          , default = sim_name          , help = '')
+
 parser.add_argument('--dirpath_chisel'      , action = 'store', dest = 'dirpath_chisel'      , default = dirpath_chisel      , help = '')
 parser.add_argument('--dirpath_foregrounds' , action = 'store', dest = 'dirpath_foregrounds' , default = dirpath_foregrounds , help = '')
 parser.add_argument('--dirpath_mask'        , action = 'store', dest = 'dirpath_mask'        , default = dirpath_mask        , help = '')
@@ -227,9 +226,6 @@ ell_nmt_g       = bool(arguments.ell_nmt_g)
 ell_nmt_gxhi    = bool(arguments.ell_nmt_gxhi)
 
 nside           = int(arguments.nside)
-seed_hi         = int(arguments.seed_hi)
-seed_k          = int(arguments.seed_k)
-seed_tax        = int(arguments.seed_tax)
 
 #HI
 numin       = int(arguments.numin)
@@ -267,7 +263,7 @@ filename_tf_gxhi = str(arguments.filename_tf_gxhi)
 #
 save_hi   = bool(arguments.save_hi  )
 save_g    = bool(arguments.save_g   )
-savegx_hi = bool(arguments.save_gxhi)
+save_gxhi = bool(arguments.save_gxhi)
 
 save_theory     = bool(arguments.save_theory)
 save_simulated  = bool(arguments.save_simulated)
@@ -278,6 +274,11 @@ save_npz  = bool(arguments.save_npz)
 save_hdf5 = bool(arguments.save_hdf5)
 
 #PATH
+dirpath_sims         = str(arguments.dirpath_sims)
+prefix_sims          = str(arguments.prefix_sims )
+suffix_sims          = str(arguments.suffix_sims )
+sim_name             = str(arguments.sim_name    )
+
 dirpath_chisel       = str(arguments.dirpath_chisel)
 dirpath_foregrounds  = str(arguments.dirpath_foregrounds)
 dirpath_mask         = str(arguments.dirpath_mask)
@@ -288,6 +289,10 @@ filepath_g           = str(arguments.filepath_g)
 filepath_gxhi        = str(arguments.filepath_gxhi)
 #####################################################################################################
 #####################################################################################################
+sys.path.insert(1, dirpath_chisel)
+import Extension4BINGO   as cs
+import load_standard_params as loadparams
+
 if filename_mask=="":
     filename_mask=None
 
@@ -314,9 +319,6 @@ params_APS = {'lmin'         : lmin,
               'apply_tf'     : apply_tf,               
               'nside'        : nside, 
               'npix'         : 12*nside*nside,
-              'seed_hi'      : seed_hi, 
-              'seed_k'       : seed_k, 
-              'seed_tax'     : seed_tax,
               'leff'         : lell,
               'feff'         : fell,
               'mask_ell'     : mask_ell,
@@ -379,6 +381,7 @@ params_inout = {
                         'save_hdf5'     : save_hdf5,
                         },
                 'input':{
+                        'dirpath_sims'        : dirpath_sims, 
                         'dirpath_chisel'      : dirpath_chisel,
                         'dirpath_foregrounds' : dirpath_foregrounds,
                         'dirpath_mask'        : dirpath_mask,
@@ -420,15 +423,28 @@ except:
     pass
 params_inout['output']['cross_g_bin'] = np.array( [params_inout['output']['cross_g_bin']] )
 params_inout['output']['auto_g_bin' ] = np.array( [params_inout['output']['auto_g_bin']] )   
+
+params_inout['input']['sim_kwargs'] = {'prefix'  : prefix_sims or None,
+                                       'suffix'  : suffix_sims or None}
+params_inout['input']['sim_name']   = sim_name
+
+gb = int(params_inout['output']['auto_g_bin'][0])#galaxy-bin (gb)
+if gb != int(params_inout['output']['cross_g_bin'][0]):
+    raise ValueError('auto_g_bin and cross_g_bin must be equal')
+sim_dir  = os.path.join(params_inout['input']['dirpath_sims'], params_inout['input']['sim_name'])
+bins_all = hdata.sim_bins(sim_dir, **params_inout['input']['sim_kwargs'])
+hdata._bin_index(bins_all, [gb])        # raises if gb is not in the sims
+params_sel = {'bins': [gb], 'multi_bin': len(bins_all) > 1}
 ########################################################################################################################################
 del verbose, threshold
-del lmin   , lmax , apply_mask, ell_nmt_hi, ell_nmt_g, ell_nmt_gxhi, namaster_delell, nside, seed_hi, seed_k, seed_tax
+del lmin   , lmax , apply_mask, ell_nmt_hi, ell_nmt_g, ell_nmt_gxhi, namaster_delell, nside, 
 del numin  , numax, nbands, fwhm_arcmin, sigma_pix, method, wtransform, ns, survey_name, data_release, type_of_field, path_to_file, ntomos
 del sigmaz , cross_hi_bins, auto_hi_bins, cross_g_bin, auto_g_bin, pathout, filename_hi, filename_g, filename_gxhi, 
 del dirpath_tf, filename_tf_gxhi, filename_tf_hi
 del dirpath_chisel, dirpath_foregrounds, dirpath_mask, filename_foregrounds, filename_mask, filepath_hi, filepath_g, 
 del filepath_gxhi , b_nmt, leff , feff, save_txt, save_npz, save_hdf5, save_theory, save_simulated, save_estimated
 del save_hi, save_g, save_gxhi, mask_nmt, mask_ell
+del sim_name, prefix_sims, suffix_sims, dirpath_sims
 ########################################################################################################################################
 #### 3D MATTER POWER SPECTRUM from CAMB ################################################################################################
 if params_general['verbose']:
@@ -476,24 +492,19 @@ if params_APS['apply_tf']:
     del alpha_cx, alpha_ch
 #sys.exit(0)
 #####
-try:    
-    params_inout['input']['filepath_hi'  ] = params_inout['input']['filepath_hi'  ].format(b=params_inout['output']['auto_g_bin'][0])    
-except:
-    pass
-try:
-    params_inout['input']['filepath_g'   ] = params_inout['input']['filepath_g'   ].format(b=params_inout['output']['auto_g_bin' ][0])    
-except:
-    pass    
-try:
-    params_inout['input']['filepath_gxhi'] = params_inout['input']['filepath_gxhi'].format(b=params_inout['output']['cross_g_bin'][0])    
-except:
-    pass    
-print('Field 1: ',params_inout['input']['filepath_hi'  ] )    
-clf1_th = np.loadtxt(params_inout['input']['filepath_hi'  ]).T[1:,:]
-print('Field 2: ',params_inout['input']['filepath_g'  ] )    
-clf2_th = np.loadtxt(params_inout['input']['filepath_g'   ]).T[1:,:]
-print('Field 1x2: ',params_inout['input']['filepath_gxhi'  ] )    
-clcx_th = np.loadtxt(params_inout['input']['filepath_gxhi']).T[1:,:]    
+print('Field 1: ',   params_inout['input']['filepath_hi'])
+clf1_th, ell_hi = hdata.load_theory_auto(params_inout['input']['filepath_hi'])            # (30, 768)
+print('Field 2: ',   params_inout['input']['filepath_g'])
+clf2_th, ell_g  = hdata.load_theory_auto(params_inout['input']['filepath_g'], bins=[gb])  # (1, 768)
+print('Field 1x2: ', params_inout['input']['filepath_gxhi'])
+clcx_th, ell_cx = hdata.load_theory_cross(params_inout['input']['filepath_gxhi'], bins=[gb])
+clcx_th = clcx_th[0]       # (30, 768)
+
+nell = 3*params_APS['nside']
+for name, ell in (  ('HI', ell_hi), ('g', ell_g), ('gxHI', ell_cx)  ):
+    if ell[0]!=0 or ell.size<nell:
+        raise ValueError('{} theory must start at l=0 and have >= {} multipoles'.format(name, nell))
+clf1_th, clf2_th, clcx_th = clf1_th[:, :nell], clf2_th[:, :nell], clcx_th[:, :nell]
 #################
 pars_lsst = cxft.load_survey_parameters(survey_name = params_fields['galaxy']['survey_name'  ], 
                                         data_release= params_fields['galaxy']['data_release' ], 
@@ -517,23 +528,16 @@ if params_inout['output']['save_hi']:
 ###
 if params_inout['output']['save_simulated'] or params_inout['output']['save_estimated']:
     if params_general['verbose']:
-        print('Simulating the Angular Power Spectra...')   
-    _dict_ = cxfs.dictionary_cross_simulations_quantities_from_matrix(clf1_  = clf1_th, 
-                                                                      clf2_  = clf2_th, 
-                                                                      clcx_  = dcopy(clcx_th),
-                                                                      seed_hi= params_APS['seed_hi'], 
-                                                                      seed_k = params_APS['seed_k'], 
-                                                                      tax    = params_APS['seed_tax'],
-                                                                      fact   = 1, 
-                                                                      nsims  = 1,
-                                                                      channel_min_corr=1,
-                                                                      channel_max_corr=params_fields['hi']['nbands'], 
-                                                                      beta=None, show_time=params_general['verbose'])  
-        
-        
-    clf1_sim = dcopy( _dict_['sim0']['cl_hi_sim'   ] )
-    clf2_sim = dcopy( np.expand_dims(_dict_['sim0']['cl_kappa_sim'], axis=0) )
-    clcx_sim = dcopy( _dict_['sim0']['cl_cross_sim'] )    
+        print('Loading {} ...'.format(params_inout['input']['sim_name']))
+    keys = ['cl_hi_sim', 'cl_kappa_sim', 'cl_cross_sim']
+    if params_inout['output']['save_estimated']:
+        keys += ['alm_hi_sim', 'alm_kappa_sim']
+    _d_ = hdata.load_jsim(params_inout['input']['sim_name'], keys, params_sel, params_inout['input'])
+    if _d_['ell'][-1]!=nell-1:
+        raise ValueError('sim lmax {} != 3*nside-1'.format(_d_['ell'][-1]))
+    clf1_sim = _d_['cl_hi_sim']           # (30, 768)
+    clf2_sim = _d_['cl_kappa_sim']        # (1, 768)
+    clcx_sim = _d_['cl_cross_sim'][0]     # (30, 768)    
 
 if params_inout['output']['save_estimated']:    
     #################
@@ -543,17 +547,20 @@ if params_inout['output']['save_estimated']:
                        filename_= params_inout['input']['filename_foregrounds'], 
                        healpix_readingformat=False, hdu=1)   
     
-    MASK = hdata.getmap(dirpath_ = params_inout['input']['dirpath_mask' ],
-                        filename_= params_inout['input']['filename_mask'],
-                        healpix_readingformat=False, hdu=1)       
+    if params_APS['apply_mask'] and params_inout['input']['filename_mask']:
+        MASK = hdata.getmap(dirpath_ = params_inout['input']['dirpath_mask' ],
+                            filename_= params_inout['input']['filename_mask'],
+                            healpix_readingformat=False, hdu=1)
+    else:
+        MASK = np.ones_like(Mfg[0])
     #################
     ### Estimated
-    if params_general['verbose']:
+    if params_general['verbose']:#[555]
         print('Calculating the Estimated HI maps')   
     params_maps    = loadparams.load_params_maps()
     params_CS      = loadparams.load_params_CS()
     params_WT      = loadparams.load_params_WT()
-    params_path    = loadparams.load_params_path('amarins')
+    params_path    = loadparams.load_params_path('amarins')#[560]
     ###
     params_CS['method']     = params_fields['hi']['algorithm']['method']
     params_CS['wtransform'] = params_fields['hi']['algorithm']['wtransform']
@@ -564,12 +571,21 @@ if params_inout['output']['save_estimated']:
                              'numin' :params_fields['hi']['numin'],
                              'numax' :params_fields['hi']['numax'],
                              'nbands':params_fields['hi']['nbands']
-                            })
+                            })#[571]
     
-    _var_='alm_hi_sim'
-    mask = np.ones_like(MASK) if not params_APS['apply_mask'] else MASK
-    fsky = mask[mask>0].size/mask.size
-    for j, jsim in enumerate(_dict_.keys()):
+    mask = MASK.copy()
+    fsky = mask[mask>0].size/mask.size #[575]
+
+    Mhi = np.asarray(hp.alm2map(list(_d_['alm_hi_sim']), params_fits.nside, pol=False))  # (30, npix)
+    #
+    params_cs, params_wt = cs.load(params_CS, params_WT)
+    X  = dcopy(Mhi + Mfg)*mask
+    X  = cs.adaptation_maps(X, params_maps, params_path)
+    Xr = cs.maps2CSmaps(    X, params_wt  , params_cs  )
+    #
+    XG = hp.alm2map(_d_['alm_kappa_sim'][0], params_fits.nside, pol=False)*mask        # (npix,)
+    
+    for j, jsim in enumerate(_dict_.keys()):#[576]
         alm_hi_jsim = _dict_[jsim][_var_]#[1:]
         for num in range(alm_hi_jsim.shape[0]):
             alm_hi_num = np.ascontiguousarray(alm_hi_jsim[num,:])
@@ -583,20 +599,20 @@ if params_inout['output']['save_estimated']:
         #
         XG   = hp.alm2map(np.nan_to_num(_dict_[  'sim0']['alm_kappa_sim']), pol=0, nside=params_fits.nside)
         XG  *= mask
-        break
+        break #[590]
     
-    for ibin in range(X.shape[0]):
+    for ibin in range(X.shape[0]):#[592]
         alm_hi   = hp.map2alm(Xr['reconstruction']['21cm'][ibin,:])
         alm_k    = hp.map2alm(XG)
         clf1_est = hp.alm2cl(alms1=alm_hi) if not ibin else np.vstack((clf1_est, hp.alm2cl(alms1=alm_hi) ))    
         clf2_est = hp.alm2cl(alms1=alm_k)  if not ibin else np.vstack((clf2_est, hp.alm2cl(alms1=alm_k) ))    
-        clcx_est = hp.alm2cl(alms1=alm_k, alms2=alm_hi) if not ibin else np.vstack((clcx_est,  hp.alm2cl(alms1=alm_k, alms2=alm_hi ) ))    
+        clcx_est = hp.alm2cl(alms1=alm_k, alms2=alm_hi) if not ibin else np.vstack((clcx_est,  hp.alm2cl(alms1=alm_k, alms2=alm_hi ) ))    #[597]
     ###########
     # Pay close attention here. 
     # The amplitude correction has only been applied to the specific bins, not all
     ###########
     #
-    clcx_est_uncorrected = dcopy( clcx_est )
+    clcx_est_uncorrected = dcopy( clcx_est )#[603]
     clf1_est_uncorrected = dcopy( clf1_est )
     #
     ###
@@ -604,9 +620,9 @@ if params_inout['output']['save_estimated']:
         for i,(idx,ibin) in enumerate(zip(alphacx_dict['idx'],alphacx_dict['hi_bins'])): 
             clcx_est[ibin]=clcx_est[ibin]*alphacx_dict['alpha'][idx]
         for i,(idx,ibin) in enumerate(zip(alphach_dict['idx'],alphach_dict['hi_bins'])): 
-            clf1_est[ibin]=clf1_est[ibin]*alphach_dict['alpha'][idx]
+            clf1_est[ibin]=clf1_est[ibin]*alphach_dict['alpha'][idx]#[611]
         
-    del params_CS, alm_hi_num, alm_hi_jsim, alm_hi, alm_k, X, Xr, XG, MASK, Mfg, Mhi
+    del params_CS, alm_hi_num, alm_hi_jsim, alm_hi, alm_k, X, Xr, XG, MASK, Mfg, Mhi #[613]
     del params_maps, params_WT, params_path, params_fits, params_chisel    
     ###!!!!
     
@@ -796,7 +812,7 @@ if params_general['verbose']:
     print('Preparing to save gxg APS...')
 
 if params_inout['output']['save_g']:
-    clf2_th  = np.loadtxt(params_inout['input']['filepath_g']).T[1:,:]
+    #clf2_th  = np.loadtxt(params_inout['input']['filepath_g']).T[1:,:]
     if params_inout['output']['save_theory']:
         if params_general['verbose']:
             print('Calculating the galaxy cosmic noise (theoretical)')  

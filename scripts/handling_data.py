@@ -323,8 +323,7 @@ def file_verification(path,filename,directory):
         else:
             os.mkdir(path)
     else:
-        os.mkdir(path)
-        os.mkdir(os.path.join(path,directory))
+        os.makedirs(os.path.join(path, directory), exist_ok=True)
 
         
 def save_FITS_newformat(pathdir_=None, output_info=None):
@@ -1667,3 +1666,22 @@ def load_theory_cross(path, bins=None):
             raise ValueError('{} has no {{b}} but {} bins were requested'.format(path, len(bins)))
         data = [np.atleast_2d(np.loadtxt(path).T)]
     return np.stack([d[1:] for d in data]), data[0][0].astype(int)    
+
+def load_theory_matrix(path):
+    '''
+    Full channel matrix C_ij(ell):
+      .h5 (HIxHI block)       -> cl[i,j,ell]
+      .txt [l, Cl_1..Cl_n]    -> diagonal matrix (no channel correlations)
+    Return (cl[n,n,nell], ell)
+    '''
+    if path.endswith(('.h5', '.hdf5')):
+        with h5py.File(path, 'r') as f:
+            return f['cl'][()], f['ell'][()].astype(int)
+    cl, ell = load_theory_auto(path)
+    C       = np.zeros((cl.shape[0], cl.shape[0], cl.shape[1]))
+    i       = np.arange(cl.shape[0])
+    C[i,i]  = cl
+    return C, ell    
+
+
+    

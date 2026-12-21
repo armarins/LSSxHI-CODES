@@ -94,7 +94,7 @@ def bl_function(fwhm=None, lmax=None, theta_=None, input_unit="radian", from_rea
     else:
         if type(lmax)==type(None):lmax=768
         l  = np.arange(lmax+1)
-        bl = np.exp(-0.5*l*(l+1)*fwhm**2/8/np.sqrt(2))
+        bl = np.exp( -0.5*l*(l+1)*fwhm**2/(8*np.log(2)) )
     return bl
 
 
