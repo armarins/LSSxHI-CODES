@@ -1,6 +1,6 @@
 # LSSxHI-CODES
 
-End-to-end Python pipeline for simulating, cleaning, debiasing, and forecasting angular cross-power spectra between **21 cm neutral hydrogen (HI) intensity mapping (IM)** and **large-scale structure (LSS)** tracers (narrow-band optical galaxy clustering, galaxy weak lensing / shear, and CMB weak lensing).
+End-to-end Python pipeline for simulating, cleaning, debiasing, and forecasting angular cross-power spectra between **21 cm neutral hydrogen (HI) intensity mapping (IM)** and **large-scale structure (LSS)** tracers (optical galaxy clustering, galaxy weak lensing/shear, and CMB weak lensing).
 
 This codebase accompanies the studies:
 - **Marins, A., Feng, C., & Abdalla, F. B. (2025)**, *ApJS*, 278, 32 ([doi:10.3847/1538-4365/adc8a4](https://doi.org/10.3847/1538-4365/adc8a4))
@@ -8,252 +8,160 @@ This codebase accompanies the studies:
 
 ---
 
-## Pipeline Overview
+## Choose a workflow
 
-The codebase is organized into **seven executable Python modes** inside `scripts/`, each paired with a `.ini` configuration file whose parameters can be overridden via command-line arguments. Blind foreground removal (e.g., FastICA, GMCA) and robust transfer-function estimators (e.g., Huber) are powered by the companion **`chisel`** repository (`[include here the GitHub repo]`).
+| Goal | Run these scripts in [`scripts/`](scripts/) |
+| --- | --- |
+| Simulate several galaxy bins jointly | [`generating_APS_theory_nonlimber.py`](scripts/generating_APS_theory_nonlimber.py) → [`generating_APS_simulations_fullcov.py`](scripts/generating_APS_simulations_fullcov.py) |
+| Generate single-bin text products | [`generating_APS_theory.py`](scripts/generating_APS_theory.py) → [`generating_APS_simulations.py`](scripts/generating_APS_simulations.py) |
+| Inspect recovered maps and spectra | Run [`generating_APS_FGremoval.py`](scripts/generating_APS_FGremoval.py) on simulations, then [`generating_APS_PostProcessing.py`](scripts/generating_APS_PostProcessing.py). |
+| Predict cross-signal leakage | Run [`generating_APS_leakage_estimation.py`](scripts/generating_APS_leakage_estimation.py) with the saved mixing matrices, simulations and cross theory. |
+| Calibrate the cleaning correction | [`generating_APS_TransferFunction.py`](scripts/generating_APS_TransferFunction.py) cleans simulations directly and estimates multiplicative factors. |
+| Prepare a single realization for forecasting | [`generating_data_and_noise_4forecast.py`](scripts/generating_data_and_noise_4forecast.py) reads theory and a selected simulation, cleans its maps for estimated spectra and optionally applies the calibration. |
+| Compare ensemble scatter with analytic uncertainties | [`generating_APS_errors.py`](scripts/generating_APS_errors.py) reads post-processed spectra, simulation bin labels, cross theory and optional calibration files. |
 
-After generating theoretical spectra (Mode 1) and correlated Gaussian realizations (Mode 2), the pipeline splits into two complementary branches:
-1. **Map-Level & Leakage Diagnostics Branch (`1 → 2 → 3 → 4 & 6`)**: Saves per-realization foreground-removed FITS cubes, decomposes all HI/foreground/leakage auto- and cross-spectra, and propagates the ICA filter matrix $W_{\mathrm{FG}}$ analytically.
-2. **Transfer Function & MCMC Forecast Branch (`1 → 2 → 5 → 7 → MCMC`)**: Computes robust HDF5 transfer functions on the fly, applies amplitude debiasing, adds analytical cosmic variance + thermal/shot noise, bins multipoles with NaMaster, and outputs HDF5 data products for Bayesian MCMC inference (`emcee`).
+## How the pipeline works
+
+The multi-bin workflow uses `sim0` for the forecast and the remaining skies to estimate transfer functions. Dashed arrows mark the optional corrections applied before binning when `apply_tf = True`.
 
 ```mermaid
 flowchart TD
-    M1["(1) Theory APS<br/>generating_APS_theory.py<br/>(.txt: C_l^HI, C_l^g, C_l^{HI x g})"]
-    M2["(2) Gaussian Simulations<br/>generating_APS_simulations.py<br/>(.txt: correlated a_lm, C_l)"]
-    CHISEL["chisel/scripts + PySM3 FG FITS + Masks"]
+    accTitle: From survey settings to HI cross-spectra
+    accDescr: Two theory and simulation routes feed map cleaning. The multi-bin route also supplies skies for calibration and forecasting. Optional transfer functions correct forecasts and ensemble estimates.
 
-    M3["(3) FG Removal<br/>generating_APS_FGremoval.py<br/>(FITS: extHI, extFG, mixmatrix)"]
-    M4["(4) Post-Processing<br/>generating_APS_PostProcessing.py<br/>(.txt: rec/sim/lkg C_l, alpha)"]
-    M6["(6) Leakage Estimation<br/>generating_APS_leakage_estimation.py<br/>(.txt: leakage_theory / leakage_sim)"]
+    inputs(["Cosmology and survey<br/>HI frequency channels"])
+    inputs --> limber["Limber theory<br/>Single-bin spectra"]
+    inputs --> joint["Non-Limber or hybrid<br/>Spectra and covariances"]
 
-    M5["(5) Transfer Function<br/>generating_APS_TransferFunction.py<br/>(.h5/.txt: alpha_ch, alpha_cx)"]
-    M7["(7) Forecast Data & Noise<br/>generating_data_and_noise_4forecast.py<br/>(.h5: binned C_l & errors)"]
-    MCMC["Bayesian MCMC Analysis<br/>notebooks/forecast/ (emcee)"]
+    limber --> single["Single-bin simulations<br/>Text tables"]
+    joint --> multi["Full-covariance simulations<br/>Joint HI and galaxy skies"]
 
-    M1 --> M2
-    M2 --> M3
-    M2 --> M5
-    M3 --> M4
-    M3 --> M6
-    M1 --> M7
-    M5 --> M7
-    M7 --> MCMC
+    single --> clean["CHISEL map cleaning<br/>Separate HI from foregrounds"]
+    multi --> clean
+    multi --> transfer["Transfer functions<br/>Calibrate on sim1 onward"]
+    multi --> forecast["Forecast products<br/>Binned spectra from sim0"]
 
-    CHISEL -.-> M3
-    CHISEL -.-> M5
-    CHISEL -.-> M7
+    clean -->|Mixing matrix| leakage["Leakage estimate<br/>Predict lost cross-signal"]
+    clean -->|Cleaned maps| post["Post-processing<br/>Check recovered spectra"]
+    post --> errors["Ensemble errors<br/>Scatter vs. analytic errors"]
+
+    transfer -.-> errors
+    transfer -.-> forecast
+
+    classDef setup fill:#F1F5F9,stroke:#64748B,color:#0F2742
+    classDef model fill:#E6F0FF,stroke:#4779AF,color:#16395E
+    classDef analysis fill:#E0F5F1,stroke:#268579,color:#10483F
+    classDef result fill:#FFF2D6,stroke:#BF8427,color:#644112
+    class inputs setup
+    class limber,joint,single,multi model
+    class clean,post,transfer analysis
+    class leakage,forecast,errors result
 ```
 
----
+The transfer and forecast scripts each run CHISEL directly with the [foreground inputs](#foreground-inputs). Run the map-cleaning branch to save reconstructions for leakage analysis and post-processing.
 
-## Repository Structure
+## Choose a workflow
 
-```text
-LSSxHI-CODES/
-├── scripts/
-│   ├── generating_APS_theory.py / .ini              # Mode 1: Theoretical Limber C_l via CAMB
-│   ├── generating_APS_simulations.py / .ini         # Mode 2: Correlated Gaussian a_lm / C_l mocks
-│   ├── generating_APS_FGremoval.py / .ini           # Mode 3: Map synthesis + CHISEL FG removal (FITS)
-│   ├── generating_APS_PostProcessing.py / .ini      # Mode 4: Auto/cross/leakage C_l & suppression ratios
-│   ├── generating_APS_TransferFunction.py / .ini    # Mode 5: Robust transfer function estimation (HDF5)
-│   ├── generating_APS_leakage_estimation.py / .ini  # Mode 6: Analytical W_FG cross-leakage propagation
-│   ├── generating_data_and_noise_4forecast.py / .ini# Mode 7: Debiased, NaMaster-binned HDF5 for MCMC
-│   ├── cross_functions_theory.py                    # Limber integrators, LSS kernels, YAML loader
-│   ├── cross_functions_theory_4forecast.py          # Vectorized kernels, noise & cosmic variance
-│   ├── cross_functions_simulations.py               # Cholesky correlated field generator & fast loader
-│   ├── handling_data.py                             # Frequency/z grids, FITS I/O, CLI utilities
-│   ├── noise_functions.py                           # Gaussian beam b_l & white noise utilities
-│   └── parameters/
-│       └── lsst_desc_parameters.yaml                # LSST DESC Y1/Y10 survey parameters
-├── run/                                             # Bash batch-runner scripts (run_*.sh)
-├── notebooks/
-│   └── forecast/                                    # emcee MCMC notebooks (w0-wa inference)
-├── forecast/                                        # Forecast inputs/outputs
-└── screen_outputs/                                  # Logs from batch runs
+## Set up Python and paths
+
+Start in a checkout containing the multi-bin drivers listed above. Create a working environment from the repository root. The example below uses Python 3.10. [`notebooks/conda_environment.yml`](notebooks/conda_environment.yml) records an older environment with machine-specific build pins and paths.
+
+```bash
+conda create -n lssxhi -c conda-forge python=3.10 numpy scipy \
+  camb healpy astropy h5py pyyaml pandas scikit-learn
+conda activate lssxhi
 ```
 
-**External sibling directories expected by the `.ini` files:**
-- `LSSxHI-DATA/` — stores generated `theoretical/`, `simulations/`, `FGremoval/`, `postprocessed/`, `tfunction/`, `leakage/`, and `data/` outputs.
-- `chisel/scripts/` — blind component-separation library (`Extension4BINGO.py`, `load_standard_params.py`, `statcosmo.py`).
-- Pre-computed Galactic radio foreground FITS cubes (PySM3 synchrotron + free-free) and optional HEALPix sky masks.
+The forecast and error scripts import `pymaster`. In the activated environment, run `conda install -c conda-forge namaster`. [NaMaster installation instructions](https://namaster.readthedocs.io/en/latest/source/installation.html)
 
----
+For map cleaning and calibration, see [Foreground inputs](#foreground-inputs).
 
-## Requirements & Setup
+**Locate the INI files first.** Each driver reads its matching `.ini` before parsing command-line options. Three drivers have a machine-specific `PATH` assignment near the top. In your working copy of `generating_APS_theory_nonlimber.py`, `generating_APS_theory.py` and `generating_APS_simulations.py`, set that Python variable to the directory containing the script.
 
-### Python Dependencies
-- **Cosmology & Spherical Harmonics**: `camb`, `healpy`, `pymaster` (NaMaster)
-- **Scientific Python & I/O**: `numpy`, `scipy`, `pandas`, `h5py`, `astropy`, `pyyaml`
-- **Component Separation & MCMC**: `scikit-learn` (FastICA), `emcee`, `matplotlib`
+```python
+PATH = os.path.dirname(os.path.abspath(__file__))
+```
 
-A reference Conda environment file is included at `notebooks/conda_environment.yml`.
+The other drivers already resolve their own directory. Run from `scripts/` so relative input paths resolve as shown. Use `python generating_APS_simulations_fullcov.py --help` or the equivalent for your driver for the available overrides. Set Boolean values in the INI if an option uses plain `bool()` on strings, as in post-processing, where the text `False` evaluates to true.
 
-### Configuring Paths
-Before running on a new machine, check:
-1. The `PATH` variable near the top of each script in `scripts/` (points to the directory containing the `.ini` files).
-2. Input/output paths inside each `.ini` file (`dirpath_chisel`, `dirpath_foregrounds`, `dirpath_mask`, `pathout`, `dirpath_sims`, `dirpath_tf`, etc.).
+## Quick start
 
----
+This short calculation uses the bundled [LSST survey parameters](scripts/parameters/lsst_desc_parameters.yaml). It needs only the Python environment above. The reduced integration grid and three realizations are for checking the workflow. Use convergence tests and a larger ensemble for scientific analysis.
 
-## Pipeline Modes
+> [!WARNING]
+> The [full-covariance INI](scripts/generating_APS_simulations_fullcov.ini) sets `existing_project = wipe`, which deletes previous simulation folders in the target project. Use a fresh directory for each run. `refuse` checks for incompatible runs and surplus folders but still regenerates matching realization numbers.
 
-Every script loads defaults from its matching `.ini` file and accepts `--<parameter> <value>` overrides via `argparse`.
+### 1. Generate theory for two galaxy bins
 
-### 1. Theoretical Angular Power Spectra (`generating_APS_theory.py`)
-Computes Limber-approximated $C_\ell$ spectra using **CAMB** (Halofit `takahashi`, configurable dark energy `fluid` or `ppf` for $w_0$--$w_a$):
-- Diagonal HI auto-power spectra per frequency channel (assuming no HI inter-channel correlations, top-hat window).
-- Auto-power spectrum for a single LSS tomographic bin (`count`/`density`, `shear`/`lensing`, or `cmbwl`).
-- HI-channel $\times$ LSS-bin cross-power spectra.
-
-| Key `.ini` Section | Main Parameters |
-| :--- | :--- |
-| `[Cosmology]` | `H0`, `ombh2`, `omch2`, `ns`, `As`, `mnu`, `w0`, `wa`, `DE_model` (`ppf` / `fluid`) |
-| `[CAMB]` | `zmin/zmax/zsteps_integration_camb`, `kmax`, `Pk_nonlinear`, `halofit_version` |
-| `[APS]` | `field_1` (`hi`), `field_2` (`count`/`shear`/`cmbwl`), `l_min`, `l_max`, `generate_cl_*`, `pathout`, `prefix`, `suffix` |
-| `[COUNT]` / `[SHEAR]` | `path_to_*_params_file`, `survey_*`, `dataset_*`, `bias_model`, `bin_to_use_*`, `nbins_*`, `sigmaz_*` |
-| `[HI]` / `[21cm]` | `freq_min`, `freq_max`, `nchannels`, `omegaHI_model`, `biasHI_model` |
-
-**Outputs:** `<prefix>_HI_cl_<suffix>.txt`, `<prefix>_<FIELD2>_cl_<suffix>.txt`, `<prefix>_HIx<FIELD2>_cl_<suffix>.txt`.
+Start in the repository root and keep the same shell for all three steps. The output directory printed here contains the complete example.
 
 ```bash
 cd scripts
-python3 generating_APS_theory.py \
-  --H0 67.5 --DE_model ppf --field_1 hi --field_2 density \
-  --survey_count LSST --dataset_count Y10 --nbins_count 40 --sigmaz_count 0.001 \
-  --bin_to_use_count 1 --prefix "LSST_bin{b}_40_0001" --suffix LOWZ \
-  --freq_min 980 --freq_max 1260 --nchannels 30 --verbose True
+work=$(mktemp -d)
+t="$work/theory"
+echo "$work"
+
+python generating_APS_theory_nonlimber.py \
+  --path_to_count_params_file parameters/lsst_desc_parameters.yaml \
+  --field_2 count --dataset_count Y10 --nbins_count 40 \
+  --bin_to_use_count 0to1 --nchannels 8 --l_min 0 --l_max 23 \
+  --l_limber_switch -1 --include_rsd_HI True --include_rsd_Gal True \
+  --kmax 5 --k_max 0.15 --nz_field1 24 --nz_field2 64 \
+  --prefix 'demo_bin{b}' --suffix rsd --pathout "$work/theory"
 ```
 
----
+Expect seven files in `$t`. HI has one text table and one HDF5 covariance block shared by both bins. Each bin has a count table and an HI × count table. The final HDF5 block contains both galaxy bins and their cross-spectrum.
 
-### 2. Correlated Gaussian Simulations (`generating_APS_simulations.py`)
-Uses the theoretical `.txt` spectra from Mode 1 to generate `nrealizations` correlated Gaussian harmonic realizations ($a_{\ell m}^{\mathrm{HI}}(\nu_i)$, $a_{\ell m}^{g}$) for a given galaxy bin via Cholesky decomposition of the multipole covariance matrix.
+### 2. Simulate three correlated skies
 
-| Key `.ini` Section | Main Parameters |
-| :--- | :--- |
-| `[General]` | `verbose`, `project` |
-| `[PATH]` | `filepath_field1`, `filepath_field2`, `filepath_cross`, `pathout` |
-| `[Simulations]` | `nrealizations`, `seed0`, `channel_tax`, `limited_correlated_channels`, `channel_min_corr`, `channel_max_corr`, `amplification` |
-
-**Outputs:** Per-realization folders `<pathout>/<project>/sim<i>/` containing `cl_{hi,kappa,cross}_sim.txt` and `alm_{hi,kappa}_sim_{complex,real,imag}.txt`. *(Field 2 retains the legacy label `kappa` for CMB lensing, galaxy shear, and galaxy density.)*
+Keep `{b}` literal in the two templates. The driver fills in the selected bin labels.
 
 ```bash
-python3 generating_APS_simulations.py \
-  --project "LSSTxLOWZ_40_0001/bin1" \
-  --filepath_field1 "../LSSxHI-DATA/theoretical/GCxHI/LSST_bin1_40_0001_HI_cl_LOWZ.txt" \
-  --filepath_field2 "../LSSxHI-DATA/theoretical/GCxHI/LSST_bin1_40_0001_DENSITY_cl_LOWZ.txt" \
-  --filepath_cross  "../LSSxHI-DATA/theoretical/GCxHI/LSST_bin1_40_0001_HIxDENSITY_cl_LOWZ.txt" \
-  --nrealizations 2000 --seed0 9000 --verbose True
+python generating_APS_simulations_fullcov.py \
+  --filepath_f1   "$t/demo_binall_HI_cl_rsd.txt" \
+  --filepath_f2   "$t/demo_bin{b}_COUNT_cl_rsd.txt" \
+  --filepath_f1f1 "$t/demo_binall_HIxHI_cl_rsd.h5" \
+  --filepath_f2f2 "$t/demo_bin0to1_COUNTxCOUNT_cl_rsd.h5" \
+  --filepath_f1f2 "$t/demo_bin{b}_HIxCOUNT_cl_rsd.txt" \
+  --bins 0to1 --nbins_tot 40 --nrealizations 3 \
+  --full_hi True --full_gal True --psd_fix raise --save_format h5 \
+  --pathout "$work" --project demo --existing_project refuse
 ```
 
----
+The positive-definiteness check covers 22 multipoles, from 2 to 23. Each `sim<i>/sim.h5` stores harmonic coefficients and spectra. The label `kappa` denotes the second field, here galaxy counts.
 
-### 3. Map Synthesis & Blind Foreground Removal (`generating_APS_FGremoval.py`)
-Converts simulated `alm_hi_sim` from Mode 2 to HEALPix maps (`hp.alm2map`), adds pre-computed diffuse Galactic foreground FITS maps (`Mfg`), optionally applies a sky mask, and runs blind component separation (e.g., FastICA with `ns=4`) using `chisel/scripts/Extension4BINGO.py` and `load_standard_params.py`.
+## Foreground inputs
 
-| Key `.ini` Section | Main Parameters |
-| :--- | :--- |
-| `[Simulations]` | `nrealizations`, `lmax`, `apply_mask` |
-| `[Algorithm]` | `method` (`ICA`, `GMCA`), `wtransform` (`identity`), `ns` (`4`) |
-| `[PATH]` | `dirpath_chisel`, `dirpath_sims`, `dirpath_foregrounds`, `filename_foregrounds`, `dirpath_mask`, `filename_mask` |
-| `[FITS]` | `dirpath_savedata`, `filename_newdir`, `nside`, `numin`, `numax`, `nbands`, `unit`, `stokes` |
-
-**Outputs:** FITS files (`HDU=1`) under `<dirpath_savedata>/<project>/<fullsky|masked>/ns<ns>/sim<i>/` with prefixes `extHI_*`, `extFG_*`, and `mixmatrix_*`.
-
----
-
-### 4. Diagnostic Post-Processing (`generating_APS_PostProcessing.py`)
-Combines Mode 1 theory, Mode 2 simulations, input foreground maps, and Mode 3 FITS outputs to compute per-realization and ensemble-averaged angular power spectra across signal, foreground, reconstructed, and leakage components, along with mean suppression ratios (`alpha_field1`, `alpha_fg`, `alpha_cx`).
-
-| Key `.ini` Section | Main Parameters |
-| :--- | :--- |
-| `[dataset]` | `nrealizations`, `lmax`, `mask_used`, `ns`, `hdu` |
-| `[PATH]` | `filepath_field1/2/cross`, `dirpath_sims`, `dirpath_estimated`, `dirpath_foregrounds`, `filename_foregrounds`, `dirpath_output` |
-| `[theory]` / `[simulated]` / `[estimated]` / `[leakage]` / `[cross]` | Boolean flags selecting which spectra (`cl_field1_*`, `cl_fg_*`, `filter_fg`, `cl_cx_*`, `alpha_*`) to compute and save |
-
-**Outputs:** Subdirectories `theory/`, `simulations/`, `estimated/`, `leakage/`, `cross/`, and `alpha/` inside `<dirpath_output>/ns<ns>/`.
-
----
-
-### 5. Transfer Function Estimation (`generating_APS_TransferFunction.py`)
-Computes multiplicative transfer functions $\mathcal{T}_\ell(\nu)$ (stored as `alpha`) used to debias foreground-removed HI auto- and HI$\times$galaxy cross-power spectra. Runs **independently of Modes 3 and 4**, executing `chisel` cleaning on the fly across `nrealizations` from Mode 2 (with an `optimized = True` low-RAM streaming option) and supporting robust aggregation via `chisel/scripts/statcosmo.py` (`mean`, `median`, `huber`, `biweight`).
-
-| Key `.ini` Section | Main Parameters |
-| :--- | :--- |
-| `[General]` | `verbose`, `project` (supports `{b}`), `threshold`, `optimized` |
-| `[Simulations]` | `nrealizations`, `nside`, `lmin`, `lmax`, `apply_mask`, `include_wn`, `include_beam`, `wn_sigma_pix`, `beam_fwhm`, `numin`, `numax`, `nbands` |
-| `[TransferFunction]` | `tf_hixhi`, `tf_gxhi`, `cross_g_bin`, `auto_hi_bins`, `cross_hi_bins`, `estimator` (`huber`), `save_simulated`, `save_theoretical`, `save_hdf5`, `save_txt` |
-| `[Algorithm]` | `method`, `wtransform`, `ns` |
-| `[Inputs]` / `[Outputs]` | `dirpath_chisel`, `dirpath_sims`, `dirpath_foregrounds`, `filename_foregrounds`, `filepath_field1/2/cross`, `pathout` |
-
-**Outputs:** HDF5 files (e.g., `alpha_cx_sim_noiseless_smoothless.h5`, `alpha_ch_sim_noiseless_smoothless.h5`) containing `alpha`, `variance_alpha`, `alpha_matrix`, `mixmatrix`, `Wfg`, `hi_bins`, and `g_bin`.
+The map and transfer-function drivers use [CHISEL](https://github.com/armarins/CHISEL). Point `dirpath_chisel` at its `scripts/` directory containing `Extension4BINGO.py`, `load_standard_params.py` and `statcosmo.py`. For a sibling checkout, run the following from `LSSxHI-CODES/scripts/`.
 
 ```bash
-for b in $(seq 0 7); do
-  python3 generating_APS_TransferFunction.py \
-    --cross_g_bin $b --nrealizations 500 --estimator huber --optimized True --verbose True
-done
+git clone https://github.com/armarins/CHISEL.git ../../chisel
 ```
 
----
+Supply a foreground FITS image in HDU 1 with shape `(nchannels, 12 * nside**2)` in the same units and row order as the HI maps. Check the HI block's `nu_edges` before combining maps. The non-Limber driver orders channels by increasing redshift, hence decreasing frequency. An enabled mask needs a matching pixel grid. The guide includes a synthetic FITS example for running the cleaning stages locally.
 
-### 6. Analytical Leakage Estimation (`generating_APS_leakage_estimation.py`)
-Constructs the linear foreground-removal projection matrix $W_{\mathrm{FG}} = \hat{A}(\hat{A}^{\mathsf{T}}\hat{A})^{-1}\hat{A}^{\mathsf{T}}$ from realization 0 of Mode 3 (`mixmatrix`) and propagates it onto both the theoretical cross-power spectrum (over `nu_min_correlated`..`nu_max_correlated`) and the mean simulated cross-power spectrum from Mode 2.
+## Configure a survey run
 
-**Outputs:** `leakage_theory.txt` and `leakage_sim.txt` in `<dirpath_output>/ns<ns>/`.
+The checked-in INIs describe several experiments. Choose a common set of inputs before running a batch. Sections 8 and 9 of the [guide](LSSxHI-guide.tex) show how to connect a 30-channel LSST Y10 run.
 
----
+- **Theory and simulations.** Match the frequency range, bin selection, survey release, multipole grid and redshift-space distortion (RSD) flags. The non-Limber INI currently selects bin 1 and uses a `noRSD` suffix with both RSD flags enabled. The full-covariance INI expects `0to8` and `bothRSD`. Set the prefix, suffix and file paths explicitly. A filename does not select the physics.
+- **Realization counts.** The full-covariance driver writes exactly `nrealizations` skies. The single-bin driver includes the upper index, so `nrealizations = 2` writes `sim0`, `sim1` and `sim2`.
+- **Indexing.** Galaxy bins are zero-based. `0to8` includes nine bins. `0-8` selects only 0 and 8. The simulation limits `channel_min_corr` and `channel_max_corr` are one-based and inclusive. Leakage limits and transfer-function channel IDs are zero-based.
+- **Calibration.** The transfer INI points to `lb_noRSD` while the forecast and error INIs point to `nlb_bothRSD`. Match the simulation directory, theory files, project, cleaning settings and mask. The transfer driver skips the first selected simulation. With `sim0` through `sim99` it uses 99 ratios per cell. Multiply a recovered spectrum by `alpha` before binning. Check for non-finite ratios in the analysis range, especially when the recovered cross-spectrum is near zero.
+- **Forecasts and errors.** Use the 30-channel setup with `nside = 256` and multipoles 0–767 for the supplied channel selections and beam arrays. Set `auto_g_bin` and `cross_g_bin` equal. Create the forecast `pathout` directory before running and verify the saved files. The short example ends at multipole 23.
 
-### 7. Forecast Data & Noise Generation (`generating_data_and_noise_4forecast.py`)
-Generates the final $\ell$-binned HDF5 spectra and error bars used in the MCMC cosmological parameter inference (`notebooks/forecast/`). Reads **Mode 1 theory** and **Mode 5 HDF5 transfer functions** directly (independent of Modes 2–4), internally synthesizes 1 correlated realization, runs `chisel` FastICA cleaning, applies transfer-function debiasing (`apply_tf = True`), computes cosmic variance + HI thermal white noise + galaxy Poisson shot noise, and applies NaMaster linear $\ell$-binning ($\Delta\ell = 4$, $30 \le \ell \le 400$).
+| Product | Location or identifying datasets |
+| --- | --- |
+| Joint simulations | `<pathout>/<project>/covariance_info.json` and `sim<i>/sim.h5` |
+| Reconstructed maps | `<dirpath_savedata>/<project>/<fullsky or masked>/ns<ns>/sim<i>/` contains FITS products or `fgremoval.h5` |
+| Spectral diagnostics | `<dirpath_output>/ns<ns>/` contains `theory/`, `simulations/`, `estimated/`, `cross/`, `leakage/` and `alpha/` when enabled |
+| Transfer functions | `<pathout>/<project>/ns<ns>/alpha_*.h5` contains `alpha` and `hi_bins`, plus `g_bin` for cross-spectra |
+| Forecast | One file per selected pair and origin with `l`, `cl` and `errcl` |
+| Ensemble errors | One file per spectrum family and origin with `l`, `channels`, `cl`, `errcl_cv`, `errcl_cv_signal` and, for ensembles, `errcl_std` |
 
-| Key `.ini` Section | Main Parameters |
-| :--- | :--- |
-| `[Simulations]` | `lmin` (`30`), `lmax` (`400`), `apply_mask`, `apply_tf`, `namaster_delell` (`4`), `ell_nmt_{hi,g,gxhi}`, `nside`, `seed_hi`, `seed_k`, `seed_tax` |
-| `[HI]` | `numin` (`980`), `numax` (`1260`), `nbands` (`30`), `fwhm_arcmin` (`40`), `sigma_pix` (`0.154`) |
-| `[Galaxy]` | `survey_name` (`LSST`), `data_release` (`Y10`), `type_of_field` (`density`), `path_to_file`, `ntomos` (`40`), `sigmaz` (`0.001`) |
-| `[Algorithm]` | `method` (`ICA`), `wtransform` (`identity`), `ns` (`4`) |
-| `[Outputs]` | `auto_hi_bins`, `cross_hi_bins`, `auto_g_bin`, `cross_g_bin`, `dirpath_tf`, `filename_tf_{hi,gxhi}`, `pathout`, `save_{hi,g,gxhi}`, `save_{theory,simulated,estimated}`, `save_hdf5` |
+## Explore the code
 
-**Outputs:** HDF5 files per channel pair (e.g., `cl_gcLSSTxLOWZ_<b>x<c>_40_0001_delell4_{theory,simulated,estimated}.h5`) containing `l`, `cl`, `errcl` (plus `cl_uncorrected` and `errcl_uncorrected` in `_estimated.h5`).
-
-```bash
-for b in $(seq 1 7); do
-  python3 generating_data_and_noise_4forecast.py \
-    --auto_g_bin $b --cross_g_bin $b --verbose True
-done
-```
-
----
-
-## Quick-Start Workflows
-
-### A. Dynamical Dark Energy ($w_0$--$w_a$) Forecast Pipeline
-Reproduces the LOW-Z HI IM ($980$–$1260\;\mathrm{MHz}$, 30 channels) $\times$ LSST-like Y10 (40 bins, $\sigma_z^0=0.001$) forecast workflow:
-1. Run `generating_APS_theory.py` for overlapping galaxy bins `b = 0..7`.
-2. Run `generating_APS_simulations.py` (`nrealizations = 500` or `2000`) for each bin `b`.
-3. Run `generating_APS_TransferFunction.py` (`--estimator huber --optimized True`) for each bin `b`.
-4. Run `generating_data_and_noise_4forecast.py` for bins `b = 1..7` (Sets 1–7).
-5. Run the `emcee` MCMC notebooks in `notebooks/forecast/` (e.g., `COVmodel3_ALLbins__5k--estimated.ipynb`).
-
-### B. Full Map-Level FG Removal & Leakage Diagnostics
-1. Run Modes 1 and 2 (or `run/run_theory_*.sh` and `run/run_simulations_*.sh`).
-2. Run `generating_APS_FGremoval.py` (or `run/run_FGremoval_density_LSST_LOWZ.sh`).
-3. Run `generating_APS_PostProcessing.py` (or `run/run_postprocessing_density_LSST_LOWZ.sh`).
-4. Run `generating_APS_leakage_estimation.py`.
-
----
-
-## Notes & Known Caveats
-
-- **Boolean CLI Arguments**: Modes 2 and 5 parse boolean CLI flags with `hdata.str2bool`. Modes 1, 3, 4, 6, and 7 cast CLI strings with `bool(...)`, so boolean flags set to `False` should be edited directly in the `.ini` file.
-- **Transfer Function Sky Setup**: In the current snapshot of `generating_APS_TransferFunction.py`, verify the sky-composition line (`Xsky = Xfg + 0*Xhi` used in `_noHIsky` tests) before running full production transfer-function batches.
-- **Minor Code Items to Watch**:
-  - `generating_APS_PostProcessing.py` (lines 360, 363): check complex reconstruction of `alm_hi_sim` (`alm_hi_sim_real` vs `alm_hi_sim_imag`).
-  - `generating_APS_TransferFunction.py` (line 168): set `dirpath_mask` in the `.ini` file due to a typo in the CLI argument name.
-  - `generating_data_and_noise_4forecast.py` (line 1058): `clcx_est_uncorrected` checks `ell_hi` rather than `ell_gxhi` (equivalent when both are `True`).
-
----
+[`notebooks/`](notebooks/) covers kernels, angular spectra, statistics and signal-to-noise. [`notebooks/GCxHI/`](notebooks/GCxHI/) includes count simulations, leakage correction and transfer-function checks. The [batch scripts](run/) contain machine-specific paths, environment names and some older CLI options. Compare them with the current driver's `--help` before submitting jobs.
 
 ## Citation
 
